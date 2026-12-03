@@ -8,10 +8,11 @@ import (
 type SavedDataInfo struct {
 	ConnectionID string `gorm:"primaryKey" json:"connection_id" validate:"required"`
 	DataData     string `gorm:"column:data_data" json:"data_data" validate:"required"`
-	// CSPData is the bucket as the CSP reported it (CSP source groups only), a
+	// CSPData is the bucket as the CSP reported it (CSP source groups) or as
+	// the endpoint of a minio connection reported it (minio source groups), a
 	// storagemodel.SourceObjectStorageProperty in JSON with the bucket's region
-	// added under "region" (empty when the CSP cannot tell it or the lookup
-	// failed).
+	// added under "region" (empty when the CSP cannot tell it, the lookup
+	// failed, or the bucket is of a minio connection).
 	CSPData   string    `gorm:"column:csp_data" json:"csp_data,omitempty"`
 	Status    string    `gorm:"column:status" json:"status"`
 	SavedTime time.Time `gorm:"column:saved_time" json:"saved_time"`

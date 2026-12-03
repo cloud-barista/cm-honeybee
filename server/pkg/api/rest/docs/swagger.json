@@ -737,7 +737,7 @@
         },
         "/source_group/{sgId}/bucket/refined": {
             "get": {
-                "description": "Get every collected bucket of the source group's CSP object-storage connections in the source model cm-beetle recommends target buckets from. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are buckets found in a region other than the group's. sourceCloud.region is the group's region.",
+                "description": "Get every collected bucket of a csp or minio source group in the source model cm-beetle recommends target buckets from: the CSP object-storage connections of a csp group, every connection of a minio group. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are, on a csp group, buckets found in a region other than the group's. On a csp group sourceCloud.region is the group's region. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1150,7 +1150,7 @@
         },
         "/source_group/{sgId}/connection_info/{connId}/bucket/refined": {
             "get": {
-                "description": "Get the bucket of a CSP object-storage connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell.",
+                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1254,7 +1254,7 @@
         },
         "/source_group/{sgId}/connection_info/{connId}/data/refined": {
             "get": {
-                "description": "Get the bucket of a CSP object-storage connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/infra. sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell.",
+                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/infra or import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2739,7 +2739,7 @@
         },
         "/source_group/{sgId}/data/refined": {
             "get": {
-                "description": "Get every collected bucket of the source group's CSP object-storage connections in the source model cm-beetle recommends target buckets from. Connections without a successfully collected bucket are left out, as are buckets found in a region other than the group's. sourceCloud.region is the group's region.",
+                "description": "Get every collected bucket of the source group's CSP object-storage connections, or of a minio group's connections, in the source model cm-beetle recommends target buckets from. Connections without a successfully collected bucket are left out, as are, on a csp group, buckets found in a region other than the group's. On a csp group sourceCloud.region is the group's region. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3121,7 +3121,7 @@
         },
         "/source_group/{sgId}/import/bucket": {
             "post": {
-                "description": "Collect from the CSP the object_storage connections of a csp source group. The other connections are left alone. A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is not csp is refused.",
+                "description": "Collect the buckets of a csp or minio source group: on a csp group the object_storage connections, read from the CSP, the other connections left alone; on a minio group every connection, its os_scan_bucket read at the connection's endpoint with its own keys. Both are stored the same way and give the same bucket/refined model. A minio connection with os_access_type ssh-tunnel is listed with status failed (use import/objectstorage for it). A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is neither csp nor minio is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3175,7 +3175,7 @@
         },
         "/source_group/{sgId}/import/data": {
             "post": {
-                "description": "Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
+                "description": "Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3335,7 +3335,7 @@
         },
         "/source_group/{sgId}/import/helm": {
             "post": {
-                "description": "Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
+                "description": "Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3485,7 +3485,7 @@
         },
         "/source_group/{sgId}/import/kubernetes": {
             "post": {
-                "description": "Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
+                "description": "Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3685,7 +3685,7 @@
         },
         "/source_group/{sgId}/import/software": {
             "post": {
-                "description": "Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
+                "description": "Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7085,7 +7085,7 @@
                     "type": "string"
                 },
                 "csp_data": {
-                    "description": "CSPData is the bucket as the CSP reported it (CSP source groups only), a\nstoragemodel.SourceObjectStorageProperty in JSON with the bucket's region\nadded under \"region\" (empty when the CSP cannot tell it or the lookup\nfailed).",
+                    "description": "CSPData is the bucket as the CSP reported it (CSP source groups) or as\nthe endpoint of a minio connection reported it (minio source groups), a\nstoragemodel.SourceObjectStorageProperty in JSON with the bucket's region\nadded under \"region\" (empty when the CSP cannot tell it, the lookup\nfailed, or the bucket is of a minio connection).",
                     "type": "string"
                 },
                 "data_data": {

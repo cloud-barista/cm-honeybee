@@ -285,9 +285,11 @@ func ImportAllSourceGroup(c echo.Context) error {
 	return c.JSONPretty(http.StatusOK, results, " ")
 }
 
-// importCSPKindSourceGroup collects from the CSP the connections of one
-// resource type of a csp source group. name is the kind as the route names it.
-func importCSPKindSourceGroup(c echo.Context, name string, resourceType string, opts importInfraOptions) error {
+// importSourceGroupKind runs a group import by kind. refused explains why the
+// source group is not taken, or returns nil when it is, and plans picks what
+// each connection of the group runs.
+func importSourceGroupKind(c echo.Context, refused func(*model.SourceGroup) error,
+	plans func(*model.SourceGroup, []model.ConnectionInfo) []connImportPlan) error {
 	sgID := c.Param("sgId")
 	if sgID == "" {
 		return common.ReturnErrorMsg(c, "Please provide the sgId.")
@@ -298,9 +300,8 @@ func importCSPKindSourceGroup(c echo.Context, name string, resourceType string, 
 		return common.ReturnErrorMsg(c, err.Error())
 	}
 
-	if !serverCommon.IsCSPType(sourceGroup.Type) {
-		return common.ReturnErrorMsg(c, "import/"+name+" collects the "+resourceType+
-			" connections of a csp source group; the source group type is '"+sourceGroup.Type+"'")
+	if err := refused(sourceGroup); err != nil {
+		return common.ReturnErrorMsg(c, err.Error())
 	}
 
 	list, err := dao.ConnectionInfoGetList(&model.ConnectionInfo{SourceGroupID: sgID}, 0, 0)
@@ -308,7 +309,7 @@ func importCSPKindSourceGroup(c echo.Context, name string, resourceType string, 
 		return common.ReturnErrorMsg(c, err.Error())
 	}
 
-	results, err := runImportPlans(sourceGroup, cspKindImportPlans(sourceGroup, *list, resourceType, opts))
+	results, err := runImportPlans(sourceGroup, plans(sourceGroup, *list))
 	if err != nil {
 		return common.ReturnErrorMsg(c, err.Error())
 	}
@@ -316,11 +317,39 @@ func importCSPKindSourceGroup(c echo.Context, name string, resourceType string, 
 	return c.JSONPretty(http.StatusOK, results, " ")
 }
 
+// importCSPKindSourceGroup collects from the CSP the connections of one
+// resource type of a csp source group. name is the kind as the route names it.
+func importCSPKindSourceGroup(c echo.Context, name string, resourceType string, opts importInfraOptions) error {
+	return importSourceGroupKind(c, func(sg *model.SourceGroup) error {
+		if serverCommon.IsCSPType(sg.Type) {
+			return nil
+		}
+		return errors.New("import/" + name + " collects the " + resourceType +
+			" connections of a csp source group; the source group type is '" + sg.Type + "'")
+	}, func(sg *model.SourceGroup, conns []model.ConnectionInfo) []connImportPlan {
+		return cspKindImportPlans(sg, conns, resourceType, opts)
+	})
+}
+
+// bucketImportNotApplicable explains why import/bucket does not take the
+// source group, or returns nil when it does: a csp group, whose object_storage
+// connections are read from the CSP, or a minio group, each of whose
+// connections points at a bucket.
+func bucketImportNotApplicable(sg *model.SourceGroup) error {
+	if serverCommon.IsCSPType(sg.Type) || serverCommon.IsMinIOType(sg.Type) {
+		return nil
+	}
+
+	return errors.New("import/bucket collects the " + serverCommon.ResourceTypeObjectStorage +
+		" connections of a csp source group and the connections of a minio source group;" +
+		" the source group type is '" + sg.Type + "'")
+}
+
 // ImportBucketSourceGroup godoc
 //
 //	@ID				import-bucket-source-group
 //	@Summary		Import Bucket Source Group
-//	@Description	Collect from the CSP the object_storage connections of a csp source group. The other connections are left alone. A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is not csp is refused.
+//	@Description	Collect the buckets of a csp or minio source group: on a csp group the object_storage connections, read from the CSP, the other connections left alone; on a minio group every connection, its os_scan_bucket read at the connection's endpoint with its own keys. Both are stored the same way and give the same bucket/refined model. A minio connection with os_access_type ssh-tunnel is listed with status failed (use import/objectstorage for it). A failing connection is listed with status failed and does not stop the others; the request fails only when every connection fails. A source group that is neither csp nor minio is refused.
 //	@Tags			[Import] Import source info
 //	@Accept			json
 //	@Produce		json
@@ -336,7 +365,13 @@ func ImportBucketSourceGroup(c echo.Context) error {
 		return common.ReturnErrorMsg(c, err.Error())
 	}
 
-	return importCSPKindSourceGroup(c, "bucket", serverCommon.ResourceTypeObjectStorage, opts)
+	return importSourceGroupKind(c, bucketImportNotApplicable,
+		func(sg *model.SourceGroup, conns []model.ConnectionInfo) []connImportPlan {
+			if serverCommon.IsMinIOType(sg.Type) {
+				return minioBucketImportPlans(conns, opts)
+			}
+			return cspKindImportPlans(sg, conns, serverCommon.ResourceTypeObjectStorage, opts)
+		})
 }
 
 // ImportRDBMSSourceGroup godoc

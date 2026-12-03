@@ -601,7 +601,7 @@ func ImportSoftware(c echo.Context) error {
 //
 //	@ID				import-software-source-group
 //	@Summary		Import Software Source Group
-//	@Description	Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
+//	@Description	Import software information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
 //	@Tags			[Import] Import source info
 //	@Accept			json
 //	@Produce		json
@@ -685,7 +685,7 @@ func ImportKubernetes(c echo.Context) error {
 //
 //	@ID				import-kubernetes-source-group
 //	@Summary		Import Kubernetes Source Group
-//	@Description	Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
+//	@Description	Import kubernetes information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
 //	@Tags			[Import] Import source info
 //	@Accept			json
 //	@Produce		json
@@ -763,7 +763,7 @@ func ImportHelm(c echo.Context) error {
 //
 //	@ID				import-helm-source-group
 //	@Summary		Import helm Source Group
-//	@Description	Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
+//	@Description	Import helm information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
 //	@Tags			[Import] Import source info
 //	@Accept			json
 //	@Produce		json
@@ -841,7 +841,7 @@ func ImportData(c echo.Context) error {
 //
 //	@ID				import-data-source-group
 //	@Summary		Import Data Source Group
-//	@Description	Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
+//	@Description	Import data information for the connections in the source group through the agent. Connections without an agent (on-prem k8s, CSP resources other than VMs, CSP VMs without an IP address, minio connections other than ssh-tunnel) are skipped. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
 //	@Tags			[Import] Import source info
 //	@Accept			json
 //	@Produce		json

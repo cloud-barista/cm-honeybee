@@ -30,6 +30,12 @@ func testConn(id string, sg *model.SourceGroup, resourceType string, ip string) 
 	return model.ConnectionInfo{ID: id, Name: id, SourceGroupID: sg.ID, ResourceType: resourceType, IPAddress: ip}
 }
 
+func minioAccessConn(id string, accessType string, ip string) model.ConnectionInfo {
+	c := testConn(id, minioGroup, "", ip)
+	c.OSAccessType = accessType
+	return c
+}
+
 // mixedCSPConns is a csp group holding one connection of every resource type,
 // with a VM that has an IP address and one that has none.
 func mixedCSPConns() []model.ConnectionInfo {
@@ -77,6 +83,13 @@ func TestConnectionClassification(t *testing.T) {
 		// nodes once collected and the agent imports accept them.
 		{fsGroup, testConn("fs-host", fsGroup, "", "192.0.2.12"), true, nil},
 		{dbGroup, testConn("db-host", dbGroup, "", ""), true, nil},
+		// A minio connection reaches the agent only through its ssh-tunnel. A
+		// direct one, or one without os_access_type, has no host even when an
+		// address is left from an earlier ssh-tunnel setting.
+		{minioGroup, minioAccessConn("minio-tunnel", model.AccessTypeSSHTunnel, "192.0.2.13"), true, nil},
+		{minioGroup, minioAccessConn("minio-direct", model.AccessTypeDirect, ""), true, ErrAgentNotApplicable},
+		{minioGroup, minioAccessConn("minio-unset", "", ""), true, ErrAgentNotApplicable},
+		{minioGroup, minioAccessConn("minio-direct-ip", model.AccessTypeDirect, "192.0.2.14"), true, ErrAgentNotApplicable},
 	}
 
 	for _, tt := range tests {
@@ -123,6 +136,15 @@ func TestGroupImportTargets(t *testing.T) {
 	fs := []model.ConnectionInfo{testConn("fs-host", fsGroup, "", "192.0.2.12")}
 	if got, want := connIDs(agentImportTargets(fsGroup, fs)), []string{"fs-host"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("fs agent targets = %v, want %v", got, want)
+	}
+
+	minio := []model.ConnectionInfo{
+		minioAccessConn("minio-tunnel", model.AccessTypeSSHTunnel, "192.0.2.13"),
+		minioAccessConn("minio-direct", model.AccessTypeDirect, "192.0.2.14"),
+		minioAccessConn("minio-unset", "", ""),
+	}
+	if got, want := connIDs(agentImportTargets(minioGroup, minio)), []string{"minio-tunnel"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("minio agent targets = %v, want %v", got, want)
 	}
 }
 

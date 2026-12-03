@@ -38,12 +38,18 @@ func isHostConnection(sourceGroup *model.SourceGroup, connectionInfo *model.Conn
 // agentNotApplicable explains why the connection cannot be collected through
 // the agent, or returns nil when it can. The agent runs inside a VM and is
 // reached over SSH. Only the connections known to lack one are refused: an
-// on-prem k8s cluster, a CSP resource other than a VM, and a CSP VM registered
-// without an IP address. Connections of the other source group types are left
-// to the agent call as before.
+// on-prem k8s cluster, a CSP resource other than a VM, a CSP VM registered
+// without an IP address, and a minio connection that is not ssh-tunnel.
+// Connections of the other source group types are left to the agent call as
+// before.
 func agentNotApplicable(sourceGroup *model.SourceGroup, connectionInfo *model.ConnectionInfo) error {
 	if isOnpremK8s(sourceGroup, connectionInfo) {
 		return ErrOnpremK8sAgent
+	}
+
+	if isDirectMinIO(sourceGroup, connectionInfo) {
+		return fmt.Errorf("%w: a direct minio connection has no host to run the agent on,"+
+			" its bucket is collected by import/bucket", ErrAgentNotApplicable)
 	}
 
 	if !serverCommon.IsCSPType(sourceGroup.Type) {
@@ -62,6 +68,15 @@ func agentNotApplicable(sourceGroup *model.SourceGroup, connectionInfo *model.Co
 	}
 
 	return nil
+}
+
+// isDirectMinIO reports whether the connection is of a minio source group and
+// reaches its bucket from the server: any os_access_type but ssh-tunnel, an
+// empty one being direct as import/objectstorage reads it. Such a connection
+// has no SSH host, though one switched from ssh-tunnel may still carry the
+// fields of one.
+func isDirectMinIO(sourceGroup *model.SourceGroup, connectionInfo *model.ConnectionInfo) bool {
+	return serverCommon.IsMinIOType(sourceGroup.Type) && connectionInfo.OSAccessType != model.AccessTypeSSHTunnel
 }
 
 // isAgentCollectable reports whether software, kubernetes, helm and data can be

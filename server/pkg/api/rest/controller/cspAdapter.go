@@ -574,7 +574,8 @@ func bucketToSourceProperty(d *spider.S3BucketDetail) storagemodel.SourceObjectS
 // cspBucketRecord is what SavedDataInfo.csp_data holds for a CSP bucket: the
 // source property cm-beetle reads, plus the region the bucket lives in, which
 // the property has no field for. Region is empty where the CSP cannot tell
-// (spider.GetS3BucketRegions) and in records stored before it was kept.
+// (spider.GetS3BucketRegions) and in records stored before it was kept. The
+// bucket of a minio connection is stored the same way, without a region.
 type cspBucketRecord struct {
 	storagemodel.SourceObjectStorageProperty
 	Region string `json:"region,omitempty"`
@@ -742,13 +743,7 @@ func markCSPResourceFailed(ci *model.ConnectionInfo) error {
 			ConnectionID: ci.ID, Status: model.ConnectionInfoStatusFailed, SavedTime: now})
 		return err
 	case serverCommon.ResourceTypeObjectStorage:
-		if existing, _ := dao.SavedDataInfoGet(ci.ID); existing != nil {
-			return dao.SavedDataInfoUpdate(&model.SavedDataInfo{
-				ConnectionID: ci.ID, Status: model.ConnectionInfoStatusFailed})
-		}
-		_, err := dao.SavedDataInfoRegister(&model.SavedDataInfo{
-			ConnectionID: ci.ID, Status: model.ConnectionInfoStatusFailed, SavedTime: now})
-		return err
+		return markBucketRecordFailed(ci.ID)
 	case serverCommon.ResourceTypeRDBMS:
 		if existing, _ := dao.SavedRDBMSInfoGet(ci.ID); existing != nil {
 			return dao.SavedRDBMSInfoUpdate(&model.SavedRDBMSInfo{
@@ -768,6 +763,18 @@ func markCSPResourceFailed(ci *model.ConnectionInfo) error {
 	default:
 		return nil
 	}
+}
+
+// markBucketRecordFailed records a failed bucket collection in SavedDataInfo,
+// keeping what was stored, or registers a failed record when there is none.
+func markBucketRecordFailed(connID string) error {
+	if existing, _ := dao.SavedDataInfoGet(connID); existing != nil {
+		return dao.SavedDataInfoUpdate(&model.SavedDataInfo{
+			ConnectionID: connID, Status: model.ConnectionInfoStatusFailed})
+	}
+	_, err := dao.SavedDataInfoRegister(&model.SavedDataInfo{
+		ConnectionID: connID, Status: model.ConnectionInfoStatusFailed, SavedTime: time.Now()})
+	return err
 }
 
 // cspVMIdentifier returns the identifier a driver's GetVM expects. cb-spider's

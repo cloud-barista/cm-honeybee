@@ -475,7 +475,7 @@ imports and refined APIs by resource kind. All paths are under
 | Everything an onprem or csp group holds | `POST import/all` | - | - |
 | Hosts (onprem vm, csp vm) | `POST import/infra` | `GET infra/refined` | `GET connection_info/{connId}/infra/refined` |
 | Software in hosts (agent) | `POST import/software` | `GET software/refined` | `GET connection_info/{connId}/software/refined` |
-| CSP buckets (`object_storage`) | `POST import/bucket` | `GET bucket/refined` | `GET connection_info/{connId}/bucket/refined` |
+| Buckets (csp `object_storage`, minio) | `POST import/bucket` | `GET bucket/refined` | `GET connection_info/{connId}/bucket/refined` |
 | CSP managed databases (`rdbms`) | `POST import/rdbms` | `GET rdbms/refined` | `GET connection_info/{connId}/rdbms/refined` |
 | CSP managed Kubernetes (`k8s`) | `POST import/k8s` | `GET k8s/refined` | `GET connection_info/{connId}/k8s/refined` |
 | CSP load balancers (`nlb`) | `POST import/nlb` | `GET nlb/refined` | `GET connection_info/{connId}/nlb/refined` |
@@ -492,6 +492,13 @@ imports and refined APIs by resource kind. All paths are under
   csp connections of that `resource_type` and leave the rest alone. A group that
   is not `csp` is refused with 400. A Kubernetes cluster on VMs is collected
   through the agent by `import/kubernetes`.
+- `import/bucket` also takes a `minio` group: every connection's `os_scan_bucket`
+  is read at the connection's endpoint with its own keys, with the same items as
+  a CSP bucket (versioning, CORS, encryption, public access, tags, and with
+  `count_objects` the object count and size), and stored the same way, so
+  `bucket/refined` gives it in the same model. An `ssh-tunnel` connection is
+  listed as failed; use `import/objectstorage` for it. `import/objectstorage`
+  and `objectstorage/refined` stay as they were and keep their own result.
 - These five return one entry per connection: `connection_id`, `resource_type`
   and `results`, one `{kind, status, error_message}` per collection run, `kind`
   being `infra`, `software`, `kubernetes`, `helm`, `bucket`, `rdbms` or `nlb`.
@@ -503,8 +510,9 @@ Every group import runs only on the connections it applies to and does not stop
 at a failing one:
 - `import/software`, `import/kubernetes`, `import/helm` and `import/data` go
   through the agent, so they run only on the connections the agent can be reached
-  on: on-premise hosts, csp `vm` connections with an `ip_address`, and the
-  connections of the other group types. The others are skipped, not reported as
+  on: on-premise hosts, csp `vm` connections with an `ip_address`, `ssh-tunnel`
+  minio connections, and the connections of the `fs` and `db` groups. The others
+  (a `direct` minio connection among them) are skipped, not reported as
   failed. Calling one of them on a single connection without an agent is refused.
 - `import/infra` runs on every connection but an on-premise `k8s` one.
 - A failing connection is listed with `status: failed` and the reason in
@@ -578,6 +586,10 @@ Kubernetes entry for a managed cluster, since its workloads are not collected.
 was found in as `sourceCloud.region`, or the group's region where the CSP cannot
 tell. The group result names the group's region and leaves out a bucket found in
 another region, since the model has one region for all of its buckets.
+On a `minio` group `sourceCloud` is the group's `provider_name` and `region_name`
+(the region empty when not set) and is left out when the provider is `onprem`;
+no bucket is left out by region. A connection whose `os_scan_bucket` changed
+after its import is left out until it is imported again.
 
 `rdbms/refined` of one connection names the zone the database runs in as
 `sourceCloud.zone`, read from the driver's record (AWS `AvailabilityZone`, GCP

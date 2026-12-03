@@ -16,7 +16,7 @@ import (
 //
 //	@ID				get-bucket-info-refined
 //	@Summary		Get Refined Bucket Information
-//	@Description	Get the bucket of a CSP object-storage connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell.
+//	@Description	Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.
 //	@Tags			[Get] Get refined source info
 //	@Accept			json
 //	@Produce		json
@@ -34,7 +34,7 @@ func GetBucketInfoRefined(c echo.Context) error {
 //
 //	@ID				get-bucket-info-source-group-refined
 //	@Summary		Get Refined Bucket Information Source Group
-//	@Description	Get every collected bucket of the source group's CSP object-storage connections in the source model cm-beetle recommends target buckets from. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are buckets found in a region other than the group's. sourceCloud.region is the group's region.
+//	@Description	Get every collected bucket of a csp or minio source group in the source model cm-beetle recommends target buckets from: the CSP object-storage connections of a csp group, every connection of a minio group. The response is the same as data/refined of the group. Connections without a successfully collected bucket are left out, as are, on a csp group, buckets found in a region other than the group's. On a csp group sourceCloud.region is the group's region. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.
 //	@Tags			[Get] Get refined source info
 //	@Accept			json
 //	@Produce		json
