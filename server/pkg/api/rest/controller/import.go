@@ -102,6 +102,16 @@ func doImportInfra(connID string, opts importInfraOptions) (*model.SavedInfraInf
 		return nil, ErrOnpremK8sAgent
 	}
 
+	// A csp bucket keeps its status and result in SavedDataInfo. An infra
+	// record of it would hold nothing and show as an empty server in GET infra.
+	if isCSPBucket(sourceGroup, connectionInfo) {
+		if err := collectCSPResourceOf(sourceGroup, connectionInfo, opts); err != nil {
+			return nil, err
+		}
+		return &model.SavedInfraInfo{ConnectionID: connectionInfo.ID, Status: model.ConnectionInfoStatusSuccess,
+			SavedTime: time.Now()}, nil
+	}
+
 	oldSavedInfraInfo, _ := dao.SavedInfraInfoGet(connectionInfo.ID)
 
 	if oldSavedInfraInfo == nil {
@@ -124,27 +134,10 @@ func doImportInfra(connID string, opts importInfraOptions) (*model.SavedInfraInf
 	// import - mirroring the agent-side collection below. refreshCSPConnection
 	// updates csp_data in place, separate from infra_data.
 	if sourceGroup.Type == serverCommon.SourceGroupTypeCSP {
-		refreshErr := refreshCSP(sourceGroup, connectionInfo, opts)
-		// connection_status follows the collection as well as the reachability
-		// check of registration and refresh: a resource that can be found but
-		// not read is not a working connection.
-		if err := updateCSPConnectionStatus(connectionInfo.ID, refreshErr); err != nil {
-			logger.Println(logger.ERROR, false, "Error occurred while updating the connection status."+
-				" (ConnectionID="+connectionInfo.ID+", Error="+err.Error()+")")
-		}
-		if refreshErr != nil {
+		if err := collectCSPResourceOf(sourceGroup, connectionInfo, opts); err != nil {
 			oldSavedInfraInfo.Status = "failed"
 			_ = dao.SavedInfraInfoUpdate(oldSavedInfraInfo)
-			// The resource's own table still holds the last success otherwise,
-			// and refined would go on reading it as current.
-			if err := markCSPResourceFailed(connectionInfo); err != nil {
-				logger.Println(logger.ERROR, false, "Error occurred while marking the CSP resource as failed."+
-					" (ConnectionID="+connectionInfo.ID+", Error="+err.Error()+")")
-			}
-			errMsg := "Error occurred while getting CSP infra information." +
-				" (ConnectionID=" + connectionInfo.ID + ", Error=" + refreshErr.Error() + ")"
-			logger.Println(logger.ERROR, false, errMsg)
-			return nil, errors.New(errMsg)
+			return nil, err
 		}
 		// Reload so the record carries the freshly-written csp_data (avoids the
 		// stale in-memory copy overwriting it on the update below).
@@ -196,6 +189,32 @@ func doImportInfra(connID string, opts importInfraOptions) (*model.SavedInfraInf
 	}
 
 	return oldSavedInfraInfo, nil
+}
+
+// collectCSPResourceOf collects the CSP resource of the connection into the
+// table its resource_type keeps it in. connection_status follows the
+// collection as well as the reachability check of registration and refresh: a
+// resource that can be found but not read is not a working connection.
+func collectCSPResourceOf(sourceGroup *model.SourceGroup, connectionInfo *model.ConnectionInfo, opts importInfraOptions) error {
+	refreshErr := refreshCSP(sourceGroup, connectionInfo, opts)
+	if err := updateCSPConnectionStatus(connectionInfo.ID, refreshErr); err != nil {
+		logger.Println(logger.ERROR, false, "Error occurred while updating the connection status."+
+			" (ConnectionID="+connectionInfo.ID+", Error="+err.Error()+")")
+	}
+	if refreshErr == nil {
+		return nil
+	}
+
+	// The resource's own table still holds the last success otherwise, and
+	// refined would go on reading it as current.
+	if err := markCSPResourceFailed(connectionInfo); err != nil {
+		logger.Println(logger.ERROR, false, "Error occurred while marking the CSP resource as failed."+
+			" (ConnectionID="+connectionInfo.ID+", Error="+err.Error()+")")
+	}
+	errMsg := "Error occurred while getting CSP infra information." +
+		" (ConnectionID=" + connectionInfo.ID + ", Error=" + refreshErr.Error() + ")"
+	logger.Println(logger.ERROR, false, errMsg)
+	return errors.New(errMsg)
 }
 
 func doImportSoftware(connID string, showDefaultPackages bool) (*model.SavedSoftwareInfo, error) {
@@ -506,12 +525,12 @@ func ImportInfra(c echo.Context) error {
 //
 //	@ID				import-infra-source-group
 //	@Summary		Import Infra Source Group
-//	@Description	Import infra information for all connections in the source group. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
+//	@Description	Import infra information for all connections in the source group. On a csp group the object_storage connections are left out; import/bucket collects them. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.
 //	@Tags		[Import] Import source info
 //	@Accept		json
 //	@Produce		json
 //	@Param		sgId path string true "ID of the source group."
-//	@Param		count_objects query bool false "For object-storage connections, count each bucket's objects and total size by listing every object. Default true."
+//	@Param		count_objects query bool false "Not used since buckets are left out (see import/bucket); still checked to be true or false."
 //	@Success		200	{object}	[]model.SavedInfraInfo	"Successfully saved the infra information"
 //	@Failure		400	{object}	common.ErrorResponse	"Sent bad request."
 //	@Failure		500	{object}	common.ErrorResponse	"Failed to save the infra information"

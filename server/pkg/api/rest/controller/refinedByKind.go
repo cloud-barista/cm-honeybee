@@ -16,7 +16,7 @@ import (
 //
 //	@ID				get-bucket-info-refined
 //	@Summary		Get Refined Bucket Information
-//	@Description	Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.
+//	@Description	Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.
 //	@Tags			[Get] Get refined source info
 //	@Accept			json
 //	@Produce		json

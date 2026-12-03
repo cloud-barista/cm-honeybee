@@ -407,7 +407,7 @@ func capCases() []capCase {
 		{cspNoIP, []model.ConnectionInfo{testConn("noip-vm", cspNoIP, common.ResourceTypeVM, "")},
 			model.SourceGroupCapabilities{IsCollectInfra: true}, map[string]int{"vm": 1}},
 		{cspBucket, []model.ConnectionInfo{testConn("only-bucket", cspBucket, common.ResourceTypeObjectStorage, "")},
-			model.SourceGroupCapabilities{IsCollectInfra: true, IsCollectObjectStorage: true}, map[string]int{"object_storage": 1}},
+			model.SourceGroupCapabilities{IsCollectObjectStorage: true}, map[string]int{"object_storage": 1}},
 		{onprem, []model.ConnectionInfo{
 			testConn("op-untyped", onprem, "", "192.0.2.10"),
 			testConn("op-vm", onprem, common.ResourceTypeVM, "192.0.2.11"),

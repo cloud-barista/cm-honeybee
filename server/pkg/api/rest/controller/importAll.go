@@ -105,13 +105,18 @@ func agentImportSteps(showDefaultPackages bool) []importStep {
 
 // importAllPlans picks what import/all collects of each connection, with the
 // same target selection the group imports by kind use: the infra import of
-// infraImportTargets, which is the CSP collection on a csp group, and the agent
-// imports of agentImportTargets. A connection with nothing to collect, an
-// on-prem k8s one, is left out.
+// infraImportTargets, which is the CSP collection on a csp group, the bucket
+// import of a csp bucket, and the agent imports of agentImportTargets. A
+// connection with nothing to collect, an on-prem k8s one, is left out.
 func importAllPlans(sourceGroup *model.SourceGroup, conns []model.ConnectionInfo, opts importAllOptions) []connImportPlan {
 	inInfra := map[string]bool{}
 	for _, c := range infraImportTargets(sourceGroup, conns) {
 		inInfra[c.ID] = true
+	}
+	for i := range conns {
+		if isCSPBucket(sourceGroup, &conns[i]) {
+			inInfra[conns[i].ID] = true
+		}
 	}
 	inAgent := map[string]bool{}
 	for _, c := range agentImportTargets(sourceGroup, conns) {

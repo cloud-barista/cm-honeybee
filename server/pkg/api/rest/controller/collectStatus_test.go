@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +145,9 @@ func TestStoreBucketDetail_PartlyReadIsSuccess(t *testing.T) {
 
 // The import of an unreadable bucket answers 400, leaves every record and the
 // connection status failed with the reason, and the group refined leaves the
-// bucket out. A later import that reads the bucket puts all of it back.
+// bucket out. The group import is import/bucket, which collects csp buckets
+// (import/infra of the group leaves them alone). A later import that reads the
+// bucket puts all of it back.
 func TestImportInfra_UnreadableBucket(t *testing.T) {
 	openTestDB(t)
 	conns := []model.ConnectionInfo{
@@ -165,35 +168,34 @@ func TestImportInfra_UnreadableBucket(t *testing.T) {
 		t.Errorf("single import: %d %s, want 400 with the reason", rec.Code, rec.Body.String())
 	}
 
-	infraRec, err := dao.SavedInfraInfoGet("bucket-far")
-	if err != nil {
-		t.Fatal(err)
+	if infraRec, _ := dao.SavedInfraInfoGet("bucket-far"); infraRec != nil {
+		t.Errorf("infra record = %#v, want none: a bucket keeps its status in the data record", infraRec)
 	}
 	dataRec, err := dao.SavedDataInfoGet("bucket-far")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if infraRec.Status != model.ConnectionInfoStatusFailed || dataRec.Status != model.ConnectionInfoStatusFailed {
-		t.Errorf("infra status %q, data status %q, want both failed", infraRec.Status, dataRec.Status)
+	if dataRec.Status != model.ConnectionInfoStatusFailed {
+		t.Errorf("data status %q, want failed", dataRec.Status)
 	}
 	ci := getConnection(t, "bucket-far")
 	if ci.ConnectionStatus != model.ConnectionInfoStatusFailed || !strings.Contains(ci.ConnectionFailedMessage, redirectErr) {
 		t.Errorf("connection status %q (%q), want failed with the reason", ci.ConnectionStatus, ci.ConnectionFailedMessage)
 	}
 
-	got, err := importInfraGroup(cspGroup, conns, importInfraOptions{})
-	if err != nil {
-		t.Fatalf("group import: err = %v, want nil", err)
+	rec = groupRequest(t, cspGroup.ID, ImportBucketSourceGroup)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("group import: %d %s, want 200", rec.Code, rec.Body.String())
 	}
-	status := map[string]string{}
+	got := importResults(t, rec.Body.Bytes())
+	if s := kindStatuses(got); !reflect.DeepEqual(s, map[string][]string{
+		"bucket-far": {"bucket:failed"}, "bucket-near": {"bucket:success"}}) {
+		t.Errorf("group import statuses = %v", s)
+	}
 	for _, r := range got {
-		status[r.ConnectionID] = r.Status
-		if r.ConnectionID == "bucket-far" && !strings.Contains(r.ErrorMessage, "none of the details") {
-			t.Errorf("group import: error_message = %q, want the reason", r.ErrorMessage)
+		if r.ConnectionID == "bucket-far" && !strings.Contains(r.Results[0].ErrorMessage, "none of the details") {
+			t.Errorf("group import: error_message = %q, want the reason", r.Results[0].ErrorMessage)
 		}
-	}
-	if status["bucket-far"] != "failed" || status["bucket-near"] != "success" {
-		t.Errorf("group import statuses = %v", status)
 	}
 	if ci := getConnection(t, "bucket-near"); ci.ConnectionStatus != model.ConnectionInfoStatusSuccess || ci.ConnectionFailedMessage != "" {
 		t.Errorf("readable bucket connection: %q (%q), want success", ci.ConnectionStatus, ci.ConnectionFailedMessage)
@@ -369,20 +371,20 @@ func TestDoGetInstalledSoftwareForRDBMS_ParseErrorWording(t *testing.T) {
 // record is already a success.
 func TestDoImportInfra_ReimportRefreshesSavedTime(t *testing.T) {
 	openTestDB(t)
-	conns := []model.ConnectionInfo{testConn("bucket", cspGroup, common.ResourceTypeObjectStorage, "")}
-	conns[0].ResourceID = "bucket"
+	conns := []model.ConnectionInfo{testConn("rdbms", cspGroup, common.ResourceTypeRDBMS, "")}
+	conns[0].ResourceID = "rdbms"
 	createGroup(t, cspGroup, conns)
 	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := db.DB.Create(&model.SavedInfraInfo{ConnectionID: "bucket", Status: "success", SavedTime: old}).Error; err != nil {
+	if err := db.DB.Create(&model.SavedInfraInfo{ConnectionID: "rdbms", Status: "success", SavedTime: old}).Error; err != nil {
 		t.Fatal(err)
 	}
 	stubRefreshCSP(t, nil)
 
-	got, err := doImportInfra("bucket", importInfraOptions{})
+	got, err := doImportInfra("rdbms", importInfraOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := dao.SavedInfraInfoGet("bucket")
+	stored, err := dao.SavedInfraInfoGet("rdbms")
 	if err != nil {
 		t.Fatal(err)
 	}

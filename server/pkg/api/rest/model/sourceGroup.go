@@ -87,7 +87,7 @@ type SourceGroup struct {
 // false for all of them.
 type SourceGroupCapabilities struct {
 	// IsCollectInfra: import/infra has a connection to collect, a host or a
-	// csp resource.
+	// csp resource other than a bucket (import/bucket collects those).
 	IsCollectInfra bool `json:"isCollectInfra"`
 	// IsCollectSoftware: there is a connection the agent can be reached on.
 	IsCollectSoftware bool `json:"isCollectSoftware"`

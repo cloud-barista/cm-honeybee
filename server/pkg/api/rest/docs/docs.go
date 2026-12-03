@@ -1157,7 +1157,7 @@ const docTemplate = `{
         },
         "/source_group/{sgId}/connection_info/{connId}/bucket/refined": {
             "get": {
-                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket or import/infra. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
+                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The response is the same as data/refined of the connection. The values are those collected by import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1261,7 +1261,7 @@ const docTemplate = `{
         },
         "/source_group/{sgId}/connection_info/{connId}/data/refined": {
             "get": {
-                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/infra or import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
+                "description": "Get the bucket of a CSP object-storage connection or of a minio connection in the source model cm-beetle recommends a target bucket from. The values are those collected by import/bucket. On a csp group sourceCloud.region is the region the bucket was found in, or the source group's region where the CSP cannot tell. On a minio group sourceCloud is the group's provider_name and region_name, and is left out when the provider is onprem.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2025,7 +2025,7 @@ const docTemplate = `{
         },
         "/source_group/{sgId}/connection_info/{connId}/infra": {
             "get": {
-                "description": "Get the infra information of the connection information.",
+                "description": "Get the infra information of the connection information. A csp object_storage connection has none and is answered as an uncollected connection; its bucket is under data and bucket/refined.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3390,7 +3390,7 @@ const docTemplate = `{
         },
         "/source_group/{sgId}/import/infra": {
             "post": {
-                "description": "Import infra information for all connections in the source group. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
+                "description": "Import infra information for all connections in the source group. On a csp group the object_storage connections are left out; import/bucket collects them. A connection that fails is listed with status failed and does not stop the others; the request fails only when every connection fails.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3412,7 +3412,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
-                        "description": "For object-storage connections, count each bucket's objects and total size by listing every object. Default true.",
+                        "description": "Not used since buckets are left out (see import/bucket); still checked to be true or false.",
                         "name": "count_objects",
                         "in": "query"
                     }
@@ -3746,7 +3746,7 @@ const docTemplate = `{
         },
         "/source_group/{sgId}/infra": {
             "get": {
-                "description": "Get the infra information for all connections in the source group.",
+                "description": "Get the infra information for all connections in the source group. csp object_storage connections are left out; their buckets are under data and bucket/refined.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7392,7 +7392,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "isCollectInfra": {
-                    "description": "IsCollectInfra: import/infra has a connection to collect, a host or a\ncsp resource.",
+                    "description": "IsCollectInfra: import/infra has a connection to collect, a host or a\ncsp resource other than a bucket (import/bucket collects those).",
                     "type": "boolean"
                 },
                 "isCollectKubernetes": {

@@ -17,6 +17,15 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
+// errBucketHasNoInfra answers GET infra of a csp bucket the way an uncollected
+// connection is answered: a bucket is no server, its information is under data
+// and bucket/refined.
+func errBucketHasNoInfra(connID string) error {
+	return errors.New("Failed to get information of the infra." +
+		" A csp object_storage connection has no infra; see GET .../data or .../bucket/refined." +
+		" (ConnectionID = " + connID + ")")
+}
+
 func doGetInfraInfo(connID string) (*infra.Infra, error) {
 	connectionInfo, err := dao.ConnectionInfoGet(connID)
 	if err != nil {
@@ -142,7 +151,7 @@ func doGetHelmInfo(connID string) (*kubernetes.Helm, error) {
 //
 //	@ID				get-infra-info
 //	@Summary		Get Infra Information
-//	@Description	Get the infra information of the connection information.
+//	@Description	Get the infra information of the connection information. A csp object_storage connection has none and is answered as an uncollected connection; its bucket is under data and bucket/refined.
 //	@Tags			[Get] Get source info
 //	@Accept			json
 //	@Produce		json
@@ -163,9 +172,17 @@ func GetInfraInfo(c echo.Context) error {
 		return common.ReturnErrorMsg(c, "Please provide the connId.")
 	}
 
-	_, err := dao.SourceGroupGet(sgID)
+	sourceGroup, err := dao.SourceGroupGet(sgID)
 	if err != nil {
 		return common.ReturnErrorMsg(c, err.Error())
+	}
+
+	connectionInfo, err := dao.ConnectionInfoGet(connID)
+	if err != nil {
+		return common.ReturnErrorMsg(c, err.Error())
+	}
+	if isCSPBucket(sourceGroup, connectionInfo) {
+		return common.ReturnErrorMsg(c, errBucketHasNoInfra(connID).Error())
 	}
 
 	infraInfo, err := doGetInfraInfo(connID)
@@ -180,7 +197,7 @@ func GetInfraInfo(c echo.Context) error {
 //
 //	@ID				get-infra-info-source-group
 //	@Summary		Get Infra Information Source Group
-//	@Description	Get the infra information for all connections in the source group.
+//	@Description	Get the infra information for all connections in the source group. csp object_storage connections are left out; their buckets are under data and bucket/refined.
 //	@Tags			[Get] Get source info
 //	@Accept			json
 //	@Produce		json
@@ -195,7 +212,7 @@ func GetInfraInfoSourceGroup(c echo.Context) error {
 		return common.ReturnErrorMsg(c, "Please provide the sgId.")
 	}
 
-	_, err := dao.SourceGroupGet(sgID)
+	sourceGroup, err := dao.SourceGroupGet(sgID)
 	if err != nil {
 		return common.ReturnErrorMsg(c, err.Error())
 	}
@@ -208,6 +225,11 @@ func GetInfraInfoSourceGroup(c echo.Context) error {
 	var infraInfoList model.InfraInfoList
 
 	for _, conn := range *list {
+		// A csp bucket is no server. An import before v0.7.1 left an empty
+		// infra record of it, which is not shown.
+		if isCSPBucket(sourceGroup, &conn) {
+			continue
+		}
 		infraInfo, err := doGetInfraInfo(conn.ID)
 		if err != nil || infraInfo == nil {
 			// Nothing collected for this connection yet (normal right after

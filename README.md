@@ -502,9 +502,10 @@ imports and refined APIs by resource kind. All paths are under
 - These five return one entry per connection: `connection_id`, `resource_type`
   and `results`, one `{kind, status, error_message}` per collection run, `kind`
   being `infra`, `software`, `kubernetes`, `helm`, `bucket`, `rdbms` or `nlb`.
-- The older `import/infra` and `data/refined` stay as they were and give the same
-  results: `import/infra` on a csp group collects every resource type, and
-  `data/refined` is `bucket/refined`.
+- `import/infra` on a csp group collects every resource type but
+  `object_storage`, which `import/bucket` collects. `import/infra` on one
+  connection still collects its resource, a bucket included. `data/refined` is
+  `bucket/refined`.
 
 Every group import runs only on the connections it applies to and does not stop
 at a failing one:
@@ -514,7 +515,8 @@ at a failing one:
   minio connections, and the connections of the `fs` and `db` groups. The others
   (a `direct` minio connection among them) are skipped, not reported as
   failed. Calling one of them on a single connection without an agent is refused.
-- `import/infra` runs on every connection but an on-premise `k8s` one.
+- `import/infra` runs on every connection but an on-premise `k8s` one and a csp
+  `object_storage` one.
 - A failing connection is listed with `status: failed` and the reason in
   `error_message`, and the rest go on. The request fails (400) only when no
   connection succeeded. A group with no connection to collect gives 200 and an

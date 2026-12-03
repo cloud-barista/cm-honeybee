@@ -57,9 +57,13 @@ func agentNotApplicable(sourceGroup *model.SourceGroup, connectionInfo *model.Co
 	}
 
 	if connectionInfo.ResourceType != serverCommon.ResourceTypeVM {
+		collectedBy := "import/infra"
+		if connectionInfo.ResourceType == serverCommon.ResourceTypeObjectStorage {
+			collectedBy = "import/bucket"
+		}
 		return fmt.Errorf("%w: a csp %s connection has no host to run the agent on,"+
-			" its CSP-side information is collected by import/infra", ErrAgentNotApplicable,
-			connectionInfo.ResourceType)
+			" its CSP-side information is collected by %s", ErrAgentNotApplicable,
+			connectionInfo.ResourceType, collectedBy)
 	}
 
 	if strings.TrimSpace(connectionInfo.IPAddress) == "" {
@@ -87,17 +91,23 @@ func isAgentCollectable(sourceGroup *model.SourceGroup, connectionInfo *model.Co
 
 // infraImportTargets picks the connections a group infra import collects. Every
 // connection takes part except an on-prem k8s one, which has neither an agent
-// nor a CSP behind it.
+// nor a CSP behind it, and a csp bucket, which import/bucket collects.
 func infraImportTargets(sourceGroup *model.SourceGroup, conns []model.ConnectionInfo) []model.ConnectionInfo {
 	targets := make([]model.ConnectionInfo, 0, len(conns))
 	for i := range conns {
-		if isOnpremK8s(sourceGroup, &conns[i]) {
+		if isOnpremK8s(sourceGroup, &conns[i]) || isCSPBucket(sourceGroup, &conns[i]) {
 			continue
 		}
 		targets = append(targets, conns[i])
 	}
 
 	return targets
+}
+
+// isCSPBucket reports whether the connection is an object_storage connection of
+// a csp source group.
+func isCSPBucket(sourceGroup *model.SourceGroup, connectionInfo *model.ConnectionInfo) bool {
+	return serverCommon.IsCSPType(sourceGroup.Type) && connectionInfo.ResourceType == serverCommon.ResourceTypeObjectStorage
 }
 
 // agentImportTargets picks the connections a group agent import collects.

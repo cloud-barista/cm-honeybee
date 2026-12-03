@@ -14,7 +14,9 @@ import (
 	"github.com/cloud-barista/cm-honeybee/agent/pkg/api/rest/model/onprem/infra"
 	"github.com/cloud-barista/cm-honeybee/agent/pkg/api/rest/model/onprem/software"
 	"github.com/cloud-barista/cm-honeybee/server/common"
+	"github.com/cloud-barista/cm-honeybee/server/dao"
 	"github.com/cloud-barista/cm-honeybee/server/db"
+	"github.com/cloud-barista/cm-honeybee/server/lib/spider"
 	"github.com/cloud-barista/cm-honeybee/server/pkg/api/rest/model"
 	"github.com/labstack/echo/v4"
 )
@@ -118,7 +120,9 @@ func TestGroupImportTargets(t *testing.T) {
 	if got, want := connIDs(agentImportTargets(cspGroup, csp)), []string{"vm-ip"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("csp agent targets = %v, want %v", got, want)
 	}
-	if got, want := connIDs(infraImportTargets(cspGroup, csp)), connIDs(csp); !reflect.DeepEqual(got, want) {
+	// A bucket is collected by import/bucket only; every other csp resource
+	// takes part in the infra import.
+	if got, want := connIDs(infraImportTargets(cspGroup, csp)), []string{"vm-ip", "vm-noip", "rdbms", "k8s", "nlb"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("csp infra targets = %v, want %v", got, want)
 	}
 
@@ -284,12 +288,12 @@ func stubRefreshCSP(t *testing.T, fail map[string]bool) {
 func TestImportInfraGroup_PartialFailure(t *testing.T) {
 	openTestDB(t)
 	conns := []model.ConnectionInfo{
-		testConn("bucket-ok", cspGroup, common.ResourceTypeObjectStorage, ""),
-		testConn("bucket-gone", cspGroup, common.ResourceTypeObjectStorage, ""),
+		testConn("rdbms-ok", cspGroup, common.ResourceTypeRDBMS, ""),
+		testConn("rdbms-gone", cspGroup, common.ResourceTypeRDBMS, ""),
 	}
-	conns[0].ResourceID, conns[1].ResourceID = "bucket-a", "bucket-b"
+	conns[0].ResourceID, conns[1].ResourceID = "db-a", "db-b"
 	createGroup(t, cspGroup, conns)
-	stubRefreshCSP(t, map[string]bool{"bucket-gone": true})
+	stubRefreshCSP(t, map[string]bool{"rdbms-gone": true})
 
 	got, err := importInfraGroup(cspGroup, conns, importInfraOptions{})
 	if err != nil {
@@ -301,15 +305,15 @@ func TestImportInfraGroup_PartialFailure(t *testing.T) {
 		status[r.ConnectionID] = r.Status
 		errMsg[r.ConnectionID] = r.ErrorMessage
 	}
-	want := map[string]string{"bucket-ok": "success", "bucket-gone": "failed"}
+	want := map[string]string{"rdbms-ok": "success", "rdbms-gone": "failed"}
 	if !reflect.DeepEqual(status, want) {
 		t.Errorf("statuses = %v, want %v", status, want)
 	}
-	if errMsg["bucket-ok"] != "" {
-		t.Errorf("a successful connection must carry no error, got %q", errMsg["bucket-ok"])
+	if errMsg["rdbms-ok"] != "" {
+		t.Errorf("a successful connection must carry no error, got %q", errMsg["rdbms-ok"])
 	}
-	if !strings.Contains(errMsg["bucket-gone"], "resource bucket-b not found") {
-		t.Errorf("error_message = %q, want the import error", errMsg["bucket-gone"])
+	if !strings.Contains(errMsg["rdbms-gone"], "resource db-b not found") {
+		t.Errorf("error_message = %q, want the import error", errMsg["rdbms-gone"])
 	}
 
 	raw, err := json.Marshal(got)
@@ -322,13 +326,13 @@ func TestImportInfraGroup_PartialFailure(t *testing.T) {
 	}
 	for _, d := range decoded {
 		_, has := d["error_message"]
-		if wantHas := d["connection_id"] == "bucket-gone"; has != wantHas {
+		if wantHas := d["connection_id"] == "rdbms-gone"; has != wantHas {
 			t.Errorf("%v: error_message present = %v, want %v", d["connection_id"], has, wantHas)
 		}
 	}
 
 	var rec model.SavedInfraInfo
-	if err := db.DB.First(&rec, "connection_id = ?", "bucket-gone").Error; err != nil {
+	if err := db.DB.First(&rec, "connection_id = ?", "rdbms-gone").Error; err != nil {
 		t.Fatal(err)
 	}
 	if rec.Status != "failed" {
@@ -339,15 +343,15 @@ func TestImportInfraGroup_PartialFailure(t *testing.T) {
 func TestImportInfraGroup_AllFailOrNone(t *testing.T) {
 	openTestDB(t)
 	conns := []model.ConnectionInfo{
-		testConn("bucket-1", cspGroup, common.ResourceTypeObjectStorage, ""),
-		testConn("bucket-2", cspGroup, common.ResourceTypeObjectStorage, ""),
+		testConn("rdbms-1", cspGroup, common.ResourceTypeRDBMS, ""),
+		testConn("rdbms-2", cspGroup, common.ResourceTypeRDBMS, ""),
 	}
-	conns[0].ResourceID, conns[1].ResourceID = "bucket-1", "bucket-2"
+	conns[0].ResourceID, conns[1].ResourceID = "rdbms-1", "rdbms-2"
 	createGroup(t, cspGroup, conns)
-	stubRefreshCSP(t, map[string]bool{"bucket-1": true, "bucket-2": true})
+	stubRefreshCSP(t, map[string]bool{"rdbms-1": true, "rdbms-2": true})
 
 	if _, err := importInfraGroup(cspGroup, conns, importInfraOptions{}); err == nil ||
-		!strings.Contains(err.Error(), "bucket-1") {
+		!strings.Contains(err.Error(), "rdbms-1") {
 		t.Errorf("err = %v, want the first connection's error", err)
 	}
 
@@ -577,5 +581,125 @@ func TestGetInfraInfoSourceGroupRefined_FSHostsAreNodes(t *testing.T) {
 	}
 	if len(got.OnpremiseInfraModel.Nodes) != 1 || got.OnpremiseInfraModel.Nodes[0].Hostname != "fs-host-a" {
 		t.Errorf("nodes = %#v, want only fs-host-a", got.OnpremiseInfraModel.Nodes)
+	}
+}
+
+// The group infra import of a csp group collects its VMs and other resources
+// but leaves its buckets alone: no CSP call, no infra record that would show
+// as an empty server in GET infra.
+func TestImportInfraSourceGroup_LeavesBuckets(t *testing.T) {
+	openTestDB(t)
+	createGroup(t, cspGroup, []model.ConnectionInfo{
+		testConn("vm-noip", cspGroup, common.ResourceTypeVM, ""),
+		testConn("bucket", cspGroup, common.ResourceTypeObjectStorage, ""),
+	})
+	refreshed := recordRefreshCSP(t)
+
+	rec := groupRequest(t, cspGroup.ID, ImportInfraSourceGroup)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var got []model.SavedInfraInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ConnectionID != "vm-noip" {
+		t.Errorf("results = %+v, want vm-noip only", got)
+	}
+	if !reflect.DeepEqual(*refreshed, []string{"vm-noip"}) {
+		t.Errorf("collected = %v, want vm-noip only", *refreshed)
+	}
+	if r, _ := dao.SavedInfraInfoGet("bucket"); r != nil {
+		t.Errorf("bucket infra record = %#v, want none", r)
+	}
+
+	bucketOnly := &model.SourceGroup{ID: "sg-csp-bucket", Name: "sg-csp-bucket", Type: common.SourceGroupTypeCSP}
+	createGroup(t, bucketOnly, []model.ConnectionInfo{testConn("only-bucket", bucketOnly, common.ResourceTypeObjectStorage, "")})
+	*refreshed = (*refreshed)[:0]
+	rec = groupRequest(t, bucketOnly.ID, ImportInfraSourceGroup)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("bucket-only group: %d %s, want 200 []", rec.Code, rec.Body.String())
+	}
+	if len(*refreshed) != 0 {
+		t.Errorf("bucket-only group collected %v, want nothing", *refreshed)
+	}
+}
+
+// The refusal of a csp resource names the import that collects it: a bucket
+// import/bucket, the others import/infra.
+func TestAgentNotApplicable_NamesTheImport(t *testing.T) {
+	for resourceType, want := range map[string]string{
+		common.ResourceTypeObjectStorage: "collected by import/bucket",
+		common.ResourceTypeRDBMS:         "collected by import/infra",
+		common.ResourceTypeK8s:           "collected by import/infra",
+		common.ResourceTypeNLB:           "collected by import/infra",
+	} {
+		conn := testConn(resourceType, cspGroup, resourceType, "")
+		if err := agentNotApplicable(cspGroup, &conn); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", resourceType, err, want)
+		}
+	}
+}
+
+// A csp bucket shows no server in GET infra, whichever import collected it,
+// and none is stored for it; a record a v0.7.0 import left is not shown
+// either. The single GET infra of a bucket answers as for an uncollected
+// connection.
+func TestGetInfra_NoBucketServer(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"group import/bucket", func(t *testing.T) { groupRequest(t, cspGroup.ID, ImportBucketSourceGroup) }},
+		{"group import/all", func(t *testing.T) { groupRequest(t, cspGroup.ID, ImportAllSourceGroup) }},
+		{"group import/infra", func(t *testing.T) { groupRequest(t, cspGroup.ID, ImportInfraSourceGroup) }},
+		{"single import/infra", func(t *testing.T) {
+			if rec := connRequest(t, http.MethodPost, cspGroup.ID, "b1", ImportInfra); rec.Code != http.StatusOK {
+				t.Fatalf("single import/infra: %d %s", rec.Code, rec.Body.String())
+			}
+		}},
+		{"stored by v0.7.0", func(t *testing.T) {
+			if _, err := dao.SavedInfraInfoRegister(&model.SavedInfraInfo{ConnectionID: "b1",
+				Status: model.ConnectionInfoStatusSuccess}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			openTestDB(t)
+			b := testConn("b1", cspGroup, common.ResourceTypeObjectStorage, "")
+			b.ResourceID = "b1"
+			vm := testConn("vm-noip", cspGroup, common.ResourceTypeVM, "")
+			createGroup(t, cspGroup, []model.ConnectionInfo{b, vm})
+			orig := refreshCSP
+			t.Cleanup(func() { refreshCSP = orig })
+			refreshCSP = func(_ *model.SourceGroup, ci *model.ConnectionInfo, _ importInfraOptions) error {
+				if ci.ID != "b1" {
+					return nil
+				}
+				return storeBucketDetail(ci.ID, "ap-northeast-2", "", &spider.S3BucketDetail{Name: "b1", ItemsTried: 1, ItemsRead: 1})
+			}
+			saveInfra(t, "vm-noip", model.ConnectionInfoStatusSuccess, nil, `{"name":"vm-noip"}`)
+
+			tc.run(t)
+
+			if tc.name != "stored by v0.7.0" {
+				if r, _ := dao.SavedInfraInfoGet("b1"); r != nil {
+					t.Errorf("bucket infra record = %#v, want none", r)
+				}
+			}
+			rec := groupRequest(t, cspGroup.ID, GetInfraInfoSourceGroup)
+			var l model.InfraInfoList
+			if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil {
+				t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+			}
+			if len(l.Servers) != 1 || l.Servers[0].CSP == nil || l.Servers[0].CSP.Name != "vm-noip" {
+				t.Errorf("GET infra servers = %+v, want the VM only", l.Servers)
+			}
+			if rec := connRequest(t, http.MethodGet, cspGroup.ID, "b1", GetInfraInfo); rec.Code != http.StatusBadRequest ||
+				!strings.Contains(rec.Body.String(), "Failed to get information of the infra.") {
+				t.Errorf("single GET infra of the bucket: %d %s, want 400 as uncollected", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }

@@ -2275,7 +2275,7 @@ definitions:
       isCollectInfra:
         description: |-
           IsCollectInfra: import/infra has a connection to collect, a host or a
-          csp resource.
+          csp resource other than a bucket (import/bucket collects those).
         type: boolean
       isCollectKubernetes:
         description: |-
@@ -7473,10 +7473,10 @@ paths:
       description: Get the bucket of a CSP object-storage connection or of a minio
         connection in the source model cm-beetle recommends a target bucket from.
         The response is the same as data/refined of the connection. The values are
-        those collected by import/bucket or import/infra. On a csp group sourceCloud.region
-        is the region the bucket was found in, or the source group's region where
-        the CSP cannot tell. On a minio group sourceCloud is the group's provider_name
-        and region_name, and is left out when the provider is onprem.
+        those collected by import/bucket. On a csp group sourceCloud.region is the
+        region the bucket was found in, or the source group's region where the CSP
+        cannot tell. On a minio group sourceCloud is the group's provider_name and
+        region_name, and is left out when the provider is onprem.
       operationId: get-bucket-info-refined
       parameters:
       - description: ID of the source group.
@@ -7548,11 +7548,10 @@ paths:
       - application/json
       description: Get the bucket of a CSP object-storage connection or of a minio
         connection in the source model cm-beetle recommends a target bucket from.
-        The values are those collected by import/infra or import/bucket. On a csp
-        group sourceCloud.region is the region the bucket was found in, or the source
-        group's region where the CSP cannot tell. On a minio group sourceCloud is
-        the group's provider_name and region_name, and is left out when the provider
-        is onprem.
+        The values are those collected by import/bucket. On a csp group sourceCloud.region
+        is the region the bucket was found in, or the source group's region where
+        the CSP cannot tell. On a minio group sourceCloud is the group's provider_name
+        and region_name, and is left out when the provider is onprem.
       operationId: get-data-info-refined
       parameters:
       - description: ID of the source group.
@@ -8070,7 +8069,9 @@ paths:
     get:
       consumes:
       - application/json
-      description: Get the infra information of the connection information.
+      description: Get the infra information of the connection information. A csp
+        object_storage connection has none and is answered as an uncollected connection;
+        its bucket is under data and bucket/refined.
       operationId: get-infra-info
       parameters:
       - description: ID of the source group.
@@ -9056,8 +9057,9 @@ paths:
       consumes:
       - application/json
       description: Import infra information for all connections in the source group.
-        A connection that fails is listed with status failed and does not stop the
-        others; the request fails only when every connection fails.
+        On a csp group the object_storage connections are left out; import/bucket
+        collects them. A connection that fails is listed with status failed and does
+        not stop the others; the request fails only when every connection fails.
       operationId: import-infra-source-group
       parameters:
       - description: ID of the source group.
@@ -9065,8 +9067,8 @@ paths:
         name: sgId
         required: true
         type: string
-      - description: For object-storage connections, count each bucket's objects and
-          total size by listing every object. Default true.
+      - description: Not used since buckets are left out (see import/bucket); still
+          checked to be true or false.
         in: query
         name: count_objects
         type: boolean
@@ -9318,6 +9320,8 @@ paths:
       consumes:
       - application/json
       description: Get the infra information for all connections in the source group.
+        csp object_storage connections are left out; their buckets are under data
+        and bucket/refined.
       operationId: get-infra-info-source-group
       parameters:
       - description: ID of the source group.
