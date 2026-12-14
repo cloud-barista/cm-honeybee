@@ -283,7 +283,7 @@ const docTemplate = `{
         },
         "/csp/{name}": {
             "get": {
-                "description": "Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them.",
+                "description": "Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them. region_keys is [\"Region\",\"Zone\"] on ibm, tencent, gcp and kt, whose region_name needs a zone (\"\u003cregion\u003e/\u003czone\u003e\"), and [\"Region\"] on the others.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5889,7 +5889,7 @@ const docTemplate = `{
                     }
                 },
                 "region_keys": {
-                    "description": "RegionKeys are the keys needed to define a region for this CSP (e.g.\n[\"Region\",\"Zone\"]) - NOT the list of available regions. The actual region\nlist requires a credential; get it via GET /source_group/{sgId}/region,\nor via POST /csp/{name}/region before the group exists.",
+                    "description": "RegionKeys are the keys a csp source group of this CSP must be given\nits region_name with - NOT the list of available regions. [\"Region\",\"Zone\"]\n(ibm, tencent, gcp, kt) asks for \"\u003cregion\u003e/\u003czone\u003e\", as collecting fails\nwithout a zone there; [\"Region\"] (aws, azure, alibaba, ncp, nhn, openstack)\ntakes \"\u003cregion\u003e\" and a zone is not used. The actual region list requires a\ncredential; get it via GET /source_group/{sgId}/region, or via\nPOST /csp/{name}/region before the group exists.",
                     "type": "array",
                     "items": {
                         "type": "string"

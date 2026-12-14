@@ -15,10 +15,13 @@ type CSPInfo struct {
 	// with an example value and a short description, so a client can render a
 	// self-documenting input form.
 	Credentials []CSPCredentialField `json:"credentials"`
-	// RegionKeys are the keys needed to define a region for this CSP (e.g.
-	// ["Region","Zone"]) - NOT the list of available regions. The actual region
-	// list requires a credential; get it via GET /source_group/{sgId}/region,
-	// or via POST /csp/{name}/region before the group exists.
+	// RegionKeys are the keys a csp source group of this CSP must be given
+	// its region_name with - NOT the list of available regions. ["Region","Zone"]
+	// (ibm, tencent, gcp, kt) asks for "<region>/<zone>", as collecting fails
+	// without a zone there; ["Region"] (aws, azure, alibaba, ncp, nhn, openstack)
+	// takes "<region>" and a zone is not used. The actual region list requires a
+	// credential; get it via GET /source_group/{sgId}/region, or via
+	// POST /csp/{name}/region before the group exists.
 	RegionKeys    []string `json:"region_keys"`
 	DefaultRegion string   `json:"default_region,omitempty"`
 	// SupportedResourceTypes are the resource_type values a connection of a

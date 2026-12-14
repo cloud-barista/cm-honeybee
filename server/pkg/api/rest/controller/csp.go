@@ -194,6 +194,37 @@ func supportedResourceTypes(provider string) []string {
 	return out
 }
 
+// zoneRequiredProviders are the providers (canonical names) whose collection
+// fails when the group has no zone, read from the cb-spider drivers:
+//   - IBM and TENCENT refuse the connection itself (ibm checkConnectionInfo
+//     "not exist Zone", tencent getVmClient and the other clients).
+//   - GCP looks a VM, its disks, its spec and a cluster up in the zone, so
+//     collecting a VM fails without one (findVMByID returns the GetVM error).
+//   - KT refuses ListSecurity, GetSecurity and ListNLB without a zone, and
+//     takes the zone as the region of its API endpoints.
+//
+// The others read every resource honeybee collects by region and use the zone
+// only to create resources, so cb-spider's "Zone" key is left out for them.
+var zoneRequiredProviders = map[string]bool{
+	"IBM": true, "TENCENT": true, "GCP": true, "KT": true,
+}
+
+// regionKeys gives the region keys of GET /csp/{name}: cb-spider's keys for a
+// provider in zoneRequiredProviders or one honeybee does not collect, and the
+// same keys without "Zone" for the other providers honeybee collects.
+func regionKeys(canonical string, metaKeys []string) []string {
+	if zoneRequiredProviders[canonical] || !isSupportedProvider(strings.ToLower(canonical)) {
+		return metaKeys
+	}
+	keys := make([]string, 0, len(metaKeys))
+	for _, k := range metaKeys {
+		if !strings.EqualFold(k, "Zone") {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ListCSP godoc
 //
 //	@ID				list-csp
@@ -224,7 +255,7 @@ func ListCSP(c echo.Context) error {
 //
 //	@ID				get-csp
 //	@Summary		Get CSP metadata
-//	@Description	Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them.
+//	@Description	Return the credential keys, regions, and other metadata for the given CSP. Name is matched case-insensitively. credential_keys must all be given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none, and object_storage connections of those CSPs need them. region_keys is ["Region","Zone"] on ibm, tencent, gcp and kt, whose region_name needs a zone ("<region>/<zone>"), and ["Region"] on the others.
 //	@Tags			[CSP] Metadata
 //	@Accept			json
 //	@Produce		json
@@ -269,7 +300,7 @@ func GetCSP(c echo.Context) error {
 		CredentialKeys:         credKeys,
 		OptionalCredentialKeys: optionalKeys,
 		Credentials:            buildCredentialFields(canonical, credKeys, optionalKeys),
-		RegionKeys:             meta.Region,
+		RegionKeys:             regionKeys(canonical, meta.Region),
 		DefaultRegion:          defaultRegion,
 
 		SupportedResourceTypes: supportedResourceTypes(canonical),

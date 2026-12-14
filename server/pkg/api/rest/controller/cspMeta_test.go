@@ -371,3 +371,34 @@ func TestListCSPRegions_MasksCredentialInError(t *testing.T) {
 		t.Errorf("the error lost its text: %s", rec.Body.String())
 	}
 }
+
+// GET /csp/{name} gives region_keys as honeybee needs them, not as cb-spider's
+// metadata spells them for every CSP: Zone only where collecting fails without
+// one (see zoneRequiredProviders).
+func TestGetCSP_RegionKeys(t *testing.T) {
+	useSpiderRoot(t)
+	stubDriverCapability(t, testDriverCaps)
+
+	regionZone := []string{"Region", "Zone"}
+	regionOnly := []string{"Region"}
+	want := map[string][]string{
+		"ibm":       regionZone,
+		"tencent":   regionZone,
+		"gcp":       regionZone,
+		"kt":        regionZone,
+		"aws":       regionOnly,
+		"azure":     regionOnly,
+		"alibaba":   regionOnly,
+		"ncp":       regionOnly,
+		"nhn":       regionOnly,
+		"openstack": regionOnly,
+		// A CSP honeybee does not collect keeps cb-spider's keys.
+		"oracle": regionZone,
+	}
+	for name, keys := range want {
+		res, _ := getCSPInfo(t, name)
+		if !reflect.DeepEqual(res.RegionKeys, keys) {
+			t.Errorf("%s region_keys = %v, want %v", name, res.RegionKeys, keys)
+		}
+	}
+}

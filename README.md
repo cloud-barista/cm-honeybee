@@ -196,7 +196,10 @@ the required keys, then the optional ones with `optional: true` and
 `resource_types: ["object_storage"]`.
 
 It also includes `region_keys`, which is the shape of a region for that CSP
-(e.g. `["Region", "Zone"]`) rather than a list of regions, and `default_region`.
+rather than a list of regions, and `default_region`. `["Region", "Zone"]`
+(ibm, tencent, gcp, kt) means `region_name` needs a zone, as
+`<region>/<zone>`; collecting fails without one there. `["Region"]` (aws,
+azure, alibaba, ncp, nhn, openstack) means `<region>` is enough.
 The actual regions need a credential. Before the group exists, post the
 credential to `POST /csp/{name}/region`; it is used for that one query and is
 neither stored nor logged. After the group is created,

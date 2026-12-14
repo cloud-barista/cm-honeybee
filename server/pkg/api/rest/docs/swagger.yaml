@@ -1127,10 +1127,13 @@ definitions:
         type: array
       region_keys:
         description: |-
-          RegionKeys are the keys needed to define a region for this CSP (e.g.
-          ["Region","Zone"]) - NOT the list of available regions. The actual region
-          list requires a credential; get it via GET /source_group/{sgId}/region,
-          or via POST /csp/{name}/region before the group exists.
+          RegionKeys are the keys a csp source group of this CSP must be given
+          its region_name with - NOT the list of available regions. ["Region","Zone"]
+          (ibm, tencent, gcp, kt) asks for "<region>/<zone>", as collecting fails
+          without a zone there; ["Region"] (aws, azure, alibaba, ncp, nhn, openstack)
+          takes "<region>" and a zone is not used. The actual region list requires a
+          credential; get it via GET /source_group/{sgId}/region, or via
+          POST /csp/{name}/region before the group exists.
         items:
           type: string
         type: array
@@ -6878,7 +6881,9 @@ paths:
         given CSP. Name is matched case-insensitively. credential_keys must all be
         given to a csp source group; optional_credential_keys (S3AccessKey, S3SecretKey
         on ibm, openstack, kt, gcp, nhn and azure) may be given besides, all or none,
-        and object_storage connections of those CSPs need them.
+        and object_storage connections of those CSPs need them. region_keys is ["Region","Zone"]
+        on ibm, tencent, gcp and kt, whose region_name needs a zone ("<region>/<zone>"),
+        and ["Region"] on the others.
       operationId: get-csp
       parameters:
       - description: CSP name (case-insensitive, e.g. aws or AWS)
