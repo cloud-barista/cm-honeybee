@@ -6,7 +6,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.4
 	github.com/cloud-barista/cb-spider v0.14.1
 	github.com/cloud-barista/cm-beetle/imdl v0.1.22
-	github.com/cloud-barista/cm-centipede/data-mig v0.1.3
+	github.com/cloud-barista/cm-centipede/data-mig v0.1.4
 	github.com/cloud-barista/cm-centipede/dmdl v0.1.2
 	github.com/cloud-barista/cm-grasshopper/smdl v0.1.4
 	github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261215104750-76f20544d776
