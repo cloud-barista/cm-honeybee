@@ -1,8 +1,12 @@
 package ssh
 
 import (
+	"bytes"
+	"crypto/rand"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -154,5 +158,66 @@ func TestCopyFileToSFTPAsReturnsWriteError(t *testing.T) {
 	err := (&SSH{}).copyFileToSFTPAs(c, "sourceFiles/copyAgent.sh", "/copyAgent.sh")
 	if err == nil {
 		t.Fatal("expected copy error, got nil")
+	}
+}
+
+func writeRandomFile(t *testing.T, size int) (string, []byte) {
+	t.Helper()
+	data := make([]byte, size)
+	if _, err := rand.Read(data); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "src.bin")
+	if err := os.WriteFile(src, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return src, data
+}
+
+func TestSFTPUploadUnderLatency(t *testing.T) {
+	const latency = 50 * time.Millisecond
+	src, data := writeRandomFile(t, 8<<20)
+
+	// 8 MiB / 32 KiB = 256 chunks; sequential upload needs >= 256 * 50ms = 12.8s.
+	c := newTestSFTPClient(t, sftp.InMemHandler(), latency, sftpClientOptions...)
+	start := time.Now()
+	if err := copyLocalFileToSFTP(c, src, "/agent"); err != nil {
+		t.Fatal(err)
+	}
+	d := time.Since(start)
+	t.Logf("concurrent upload took %v", d)
+	if d > 5*time.Second {
+		t.Fatalf("upload took %v, want < 5s", d)
+	}
+
+	f, err := c.Open("/agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	got, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatal("uploaded content differs from source")
+	}
+}
+
+// Control: without the option the same delay line makes the upload sequential,
+// so the speedup above comes from sftpClientOptions.
+func TestSFTPUploadSequentialWithoutOptions(t *testing.T) {
+	const latency = 20 * time.Millisecond
+	src, _ := writeRandomFile(t, 1<<20)
+
+	c := newTestSFTPClient(t, sftp.InMemHandler(), latency)
+	start := time.Now()
+	if err := copyLocalFileToSFTP(c, src, "/agent"); err != nil {
+		t.Fatal(err)
+	}
+	d := time.Since(start)
+	t.Logf("sequential upload took %v", d)
+	if floor := 32 * latency; d < floor {
+		t.Fatalf("upload took %v, want >= %v", d, floor)
 	}
 }
