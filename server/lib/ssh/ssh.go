@@ -73,7 +73,7 @@ func (o *SSH) RunBenchmark(connectionInfo model.ConnectionInfo, types string) (s
 	defer o.Close()
 
 	// SFTP Client 설정
-	client, err := sftp.NewClient(o.Options.client)
+	client, err := newSFTPClient(o.Options.client)
 	if err != nil {
 		logger.Println(logger.ERROR, true, "Failed to SFTP Connect: "+err.Error())
 		return "", err
@@ -202,7 +202,7 @@ func (o *SSH) RunAgent(connectionInfo model.ConnectionInfo) error {
 	defer o.Close()
 
 	// SFTP Client 설정
-	client, err := sftp.NewClient(o.Options.client)
+	client, err := newSFTPClient(o.Options.client)
 	if err != nil {
 		logger.Println(logger.ERROR, true, "Failed to SFTP Connect: "+err.Error())
 		return err
@@ -266,7 +266,7 @@ func (o *SSH) UninstallAgent(connectionInfo model.ConnectionInfo) error {
 	}
 	defer o.Close()
 
-	client, err := sftp.NewClient(o.Options.client)
+	client, err := newSFTPClient(o.Options.client)
 	if err != nil {
 		logger.Println(logger.ERROR, true, "Failed to SFTP Connect: "+err.Error())
 		return err
@@ -342,6 +342,15 @@ func (o *SSH) copyAgentBundle(client *sftp.Client, agentAsset string) error {
 	return nil
 }
 
+// sftpClientOptions enables concurrent writes: by default pkg/sftp sends one
+// 32 KiB chunk at a time and waits for each reply, so throughput on a
+// high-latency link is capped at chunk size / RTT.
+var sftpClientOptions = []sftp.ClientOption{sftp.UseConcurrentWrites(true)}
+
+func newSFTPClient(conn *ssh.Client) (*sftp.Client, error) {
+	return sftp.NewClient(conn, sftpClientOptions...)
+}
+
 func copyLocalFileToSFTP(client *sftp.Client, src, dst string) error {
 	srcFile, err := os.Open(src)
 	if err != nil {
@@ -402,12 +411,12 @@ func (o *SSH) copyFileToSFTPAs(client *sftp.Client, file, dstFilePath string) er
 	logger.Println(logger.DEBUG, true, "SSH: Copying "+file+" to "+dstFilePath)
 	if _, err := io.Copy(dstFile, bytes.NewReader(fileContents)); err != nil {
 		logger.Println(logger.ERROR, true, "Failed to File Copy", err)
-		return nil
+		return err
 	}
 
 	if _, err := o.RunCmd("chmod +x " + dstFilePath); err != nil {
 		logger.Println(logger.ERROR, true, "SSH: Failed to run command: ", err)
-		return nil
+		return err
 	}
 
 	return nil
