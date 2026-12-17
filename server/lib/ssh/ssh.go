@@ -402,12 +402,12 @@ func (o *SSH) copyFileToSFTPAs(client *sftp.Client, file, dstFilePath string) er
 	logger.Println(logger.DEBUG, true, "SSH: Copying "+file+" to "+dstFilePath)
 	if _, err := io.Copy(dstFile, bytes.NewReader(fileContents)); err != nil {
 		logger.Println(logger.ERROR, true, "Failed to File Copy", err)
-		return nil
+		return err
 	}
 
 	if _, err := o.RunCmd("chmod +x " + dstFilePath); err != nil {
 		logger.Println(logger.ERROR, true, "SSH: Failed to run command: ", err)
-		return nil
+		return err
 	}
 
 	return nil
