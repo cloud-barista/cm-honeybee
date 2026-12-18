@@ -9,7 +9,7 @@ require (
 	github.com/cloud-barista/cm-centipede/data-mig v0.1.4
 	github.com/cloud-barista/cm-centipede/dmdl v0.1.2
 	github.com/cloud-barista/cm-grasshopper/smdl v0.1.4
-	github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261215104750-76f20544d776
+	github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261217104414-b3924337a0f0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/google/uuid v1.6.0
 	github.com/jollaman999/utils v1.0.10 // Original codes from https://github.com/hcloud-classic/hcc-harp

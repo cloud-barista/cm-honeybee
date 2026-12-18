@@ -204,8 +204,8 @@ github.com/cloud-barista/cm-centipede/dmdl v0.1.2 h1:rlPhz/ZSultuqf56yq2I+KiG9EP
 github.com/cloud-barista/cm-centipede/dmdl v0.1.2/go.mod h1:q4XYst1te41FvTHX5qLsgjbAyvwgG7q7/IpM13bb/OM=
 github.com/cloud-barista/cm-grasshopper/smdl v0.1.4 h1:2VzvRMqusoWu0IceDNX0JGzQuqpeSv/T+aEuBijWt+M=
 github.com/cloud-barista/cm-grasshopper/smdl v0.1.4/go.mod h1:WORfvOxkJr+NhRPCsJvkntzTEY/aG9JeuKFXKEBemAY=
-github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261215104750-76f20544d776 h1:FdftlnjfjFNuWMNReEAxoAguOVoFUh9wg7oZa4XVLGY=
-github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261215104750-76f20544d776/go.mod h1:NSoxtMtZtuoPkpHjxj38sDgCoaXdUe92CN5FrIz+Bt0=
+github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261217104414-b3924337a0f0 h1:yhdQN75YGH25VNCeWPtSQygTgT269d25m/Lq8AABs/Y=
+github.com/cloud-barista/cm-honeybee/agent v0.0.0-20261217104414-b3924337a0f0/go.mod h1:VnrQEllxylw2rwEhYot6bKU51/V4gp4qsHI2Vj9NOUo=
 github.com/cloud-barista/ktcloud-sdk-go v0.2.1-0.20251103105234-6cbc5279b7fb h1:WEDtnjKYd8JkvvlXP6vV+V43nMdadRCU2JjfevbwXzY=
 github.com/cloud-barista/ktcloud-sdk-go v0.2.1-0.20251103105234-6cbc5279b7fb/go.mod h1:lgLL364ot3Z0Sa0xZjJQqT7LSaQzSug0YnwmQnTwzEg=
 github.com/cloud-barista/ktcloudvpc-sdk-go v0.0.0-20260713072217-58ff4a0ab139 h1:4vZeAomyjMJKUVzseDoUaLkrQIXwN1eeqDSq3dhacWE=
