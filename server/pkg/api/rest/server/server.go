@@ -1,8 +1,10 @@
 package server
 
 import (
+	"crypto/subtle"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 
 	"github.com/cloud-barista/cm-honeybee/server/common"
@@ -12,6 +14,7 @@ import (
 	"github.com/cloud-barista/cm-honeybee/server/pkg/api/rest/route"
 	"github.com/jollaman999/utils/logger"
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 )
 
 const (
@@ -55,6 +58,29 @@ func Init() {
 	e := echo.New()
 
 	e.Use(middlewares.CustomLogger())
+
+	if authEnabled, _ := strconv.ParseBool(strings.TrimSpace(config.CMHoneybeeConfig.CMHoneybee.API.Auth.Enabled)); authEnabled {
+		expectedUser := config.CMHoneybeeConfig.CMHoneybee.API.Auth.Username
+		expectedPass := config.CMHoneybeeConfig.CMHoneybee.API.Auth.Password
+		e.Use(middleware.BasicAuthWithConfig(middleware.BasicAuthConfig{
+			Skipper: func(c echo.Context) bool {
+				p := c.Request().URL.Path
+				if p == "/honeybee/readyz" || strings.HasPrefix(p, "/honeybee/api") {
+					return true
+				}
+				switch p {
+				case "", "/", "/honeybee", "/honeybee/":
+					return true
+				}
+				return false
+			},
+			Validator: func(username, password string, c echo.Context) (bool, error) {
+				userOK := subtle.ConstantTimeCompare([]byte(username), []byte(expectedUser)) == 1
+				passOK := subtle.ConstantTimeCompare([]byte(password), []byte(expectedPass)) == 1
+				return userOK && passOK, nil
+			},
+		}))
+	}
 
 	// Hide Echo Banner
 	e.HideBanner = true

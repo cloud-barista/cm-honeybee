@@ -31,14 +31,19 @@ import (
 // minio connection when the connection sets no timeout of its own.
 const defaultProbeTimeout = 5 * time.Second
 
-// validateKubeconfig checks that s is a non-empty, structurally valid kubeconfig.
+// validateKubeconfig checks that s is a non-empty, structurally valid kubeconfig without unsafe fields.
 func validateKubeconfig(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return errors.New("kubeconfig is empty")
 	}
 	var kc struct {
-		Kind     string        `yaml:"kind"`
-		Clusters []interface{} `yaml:"clusters"`
+		Kind     string `yaml:"kind"`
+		Clusters []struct {
+			Cluster map[string]interface{} `yaml:"cluster"`
+		} `yaml:"clusters"`
+		Users []struct {
+			User map[string]interface{} `yaml:"user"`
+		} `yaml:"users"`
 	}
 	if err := yaml.Unmarshal([]byte(s), &kc); err != nil {
 		return errors.New("kubeconfig is not valid YAML (" + err.Error() + ")")
@@ -48,6 +53,21 @@ func validateKubeconfig(s string) error {
 	}
 	if len(kc.Clusters) == 0 {
 		return errors.New("kubeconfig has no clusters")
+	}
+	forbidden := []string{"exec", "auth-provider", "tokenFile", "client-certificate", "client-key", "certificate-authority"}
+	for _, u := range kc.Users {
+		for _, field := range forbidden {
+			if _, exists := u.User[field]; exists {
+				return errors.New("kubeconfig user field '" + field + "' is not allowed")
+			}
+		}
+	}
+	for _, c := range kc.Clusters {
+		for _, field := range forbidden {
+			if _, exists := c.Cluster[field]; exists {
+				return errors.New("kubeconfig cluster field '" + field + "' is not allowed")
+			}
+		}
 	}
 	return nil
 }
@@ -429,6 +449,27 @@ func refuseCSPSSHFields(resourceType string, req *model.CreateConnectionInfoReq)
 	}
 	return errors.New(strings.Join(names, ", ") + " apply to a csp vm connection only;" +
 		" a csp " + resourceType + " connection has no host to reach over SSH")
+}
+
+// checkSSHTargetChangeSecrets requires fresh credentials and resets the pinned host key when the SSH target changes.
+func checkSSHTargetChangeSecrets(origIP, origPort, origUser string, ci *model.ConnectionInfo, req *model.CreateConnectionInfoReq) (hostChanged bool, err error) {
+	if origIP == "" {
+		return false, nil
+	}
+	if ci.IPAddress == origIP && ci.SSHPort == origPort && ci.User == origUser {
+		return false, nil
+	}
+	if req.Password == "" && req.PrivateKey == "" {
+		return false, errors.New("changing SSH target (ip_address, ssh_port, or user) requires re-entering password or private_key")
+	}
+	if req.Password == "" {
+		ci.Password = ""
+	}
+	if req.PrivateKey == "" {
+		ci.PrivateKey = "-"
+	}
+	ci.SSHHostKey = ""
+	return true, nil
 }
 
 // mergeCSPVMSSH applies the SSH fields of an update to a csp vm connection by
@@ -1336,6 +1377,16 @@ func UpdateConnectionInfo(c echo.Context) error {
 		oldConnectionInfo.Description = updateConnectionInfoReq.Description
 	}
 
+	// Snapshot targets before mutating so credential reuse across changed endpoints is rejected.
+	origIP := oldConnectionInfo.IPAddress
+	origPort := oldConnectionInfo.SSHPort
+	origUser := oldConnectionInfo.User
+	origDBHost := oldConnectionInfo.DBHost
+	origDBPort := oldConnectionInfo.DBPort
+	origDBUser := oldConnectionInfo.DBUsername
+	origOSEndpoint := oldConnectionInfo.OSEndpoint
+	origOSAccessKey := oldConnectionInfo.OSAccessKeyId
+
 	// ConnectionInfoUpdate skips zero values; the arms list the columns that may
 	// be cleared on purpose, written by name after the save.
 	var explicitColumns []string
@@ -1373,6 +1424,13 @@ func UpdateConnectionInfo(c echo.Context) error {
 		if oldConnectionInfo.ResourceType == serverCommon.ResourceTypeVM {
 			if err := mergeCSPVMSSH(oldConnectionInfo, updateConnectionInfoReq); err != nil {
 				return common.ReturnErrorMsg(c, err.Error())
+			}
+			hostChanged, err := checkSSHTargetChangeSecrets(origIP, origPort, origUser, oldConnectionInfo, updateConnectionInfoReq)
+			if err != nil {
+				return common.ReturnErrorMsg(c, err.Error())
+			}
+			if hostChanged {
+				explicitColumns = append(explicitColumns, "ssh_host_key")
 			}
 		} else if oldConnectionInfo.IPAddress != "" || oldConnectionInfo.User != "" ||
 			oldConnectionInfo.Password != "" || (oldConnectionInfo.PrivateKey != "" && oldConnectionInfo.PrivateKey != "-") {
@@ -1429,6 +1487,13 @@ func UpdateConnectionInfo(c echo.Context) error {
 		// values so that keeping the stored key is covered too, and before the
 		// invalidation so that a refused request marks nothing. A password stored
 		// before the rule is dropped here, and from OpenBao with the store below.
+		hostChanged, err := checkSSHTargetChangeSecrets(origIP, origPort, origUser, oldConnectionInfo, updateConnectionInfoReq)
+		if err != nil {
+			return common.ReturnErrorMsg(c, err.Error())
+		}
+		if hostChanged {
+			explicitColumns = append(explicitColumns, "ssh_host_key")
+		}
 		if err := checkSSHKeyOnly(updateConnectionInfoReq.Password, oldConnectionInfo.PrivateKey); err != nil {
 			return common.ReturnErrorMsg(c, err.Error())
 		}
@@ -1482,6 +1547,11 @@ func UpdateConnectionInfo(c echo.Context) error {
 		if updateConnectionInfoReq.DBPassword != "" {
 			oldConnectionInfo.DBPassword = updateConnectionInfoReq.DBPassword
 		}
+		if origDBHost != "" && (oldConnectionInfo.DBHost != origDBHost || oldConnectionInfo.DBPort != origDBPort || oldConnectionInfo.DBUsername != origDBUser) {
+			if updateConnectionInfoReq.DBPassword == "" {
+				return common.ReturnErrorMsg(c, "changing DB target (db_host, db_port, or db_username) requires re-entering db_password")
+			}
+		}
 		if updateConnectionInfoReq.DBConnectTimeout < 0 {
 			return common.ReturnErrorMsg(c, "db_connect_timeout must not be negative")
 		}
@@ -1529,6 +1599,13 @@ func UpdateConnectionInfo(c echo.Context) error {
 
 			// Key-only SSH, as for fs. Placed after the merge so that switching
 			// db_access_type to ssh-tunnel is checked as well.
+			hostChanged, err := checkSSHTargetChangeSecrets(origIP, origPort, origUser, oldConnectionInfo, updateConnectionInfoReq)
+			if err != nil {
+				return common.ReturnErrorMsg(c, err.Error())
+			}
+			if hostChanged {
+				explicitColumns = append(explicitColumns, "ssh_host_key")
+			}
 			if err := checkSSHKeyOnly(updateConnectionInfoReq.Password, oldConnectionInfo.PrivateKey); err != nil {
 				return common.ReturnErrorMsg(c, err.Error())
 			}
@@ -1542,7 +1619,7 @@ func UpdateConnectionInfo(c echo.Context) error {
 			}
 		}
 
-		explicitColumns = []string{"db_tls_mode", "db_tls_ca_pem", "db_pg_schema"}
+		explicitColumns = append(explicitColumns, "db_tls_mode", "db_tls_ca_pem", "db_pg_schema")
 	case serverCommon.SourceGroupTypeMinIO:
 		// Same as fs: which bucket and prefix are collected, not where the
 		// endpoint is.
@@ -1562,6 +1639,11 @@ func UpdateConnectionInfo(c echo.Context) error {
 		}
 		if updateConnectionInfoReq.OSSecretAccessKey != "" {
 			oldConnectionInfo.OSSecretAccessKey = updateConnectionInfoReq.OSSecretAccessKey
+		}
+		if origOSEndpoint != "" && (oldConnectionInfo.OSEndpoint != origOSEndpoint || oldConnectionInfo.OSAccessKeyId != origOSAccessKey) {
+			if updateConnectionInfoReq.OSSecretAccessKey == "" {
+				return common.ReturnErrorMsg(c, "changing object storage target (os_endpoint or os_access_key_id) requires re-entering os_secret_access_key")
+			}
 		}
 		// A bool cannot say "no change": omitting it turns SSL off.
 		oldConnectionInfo.OSUseSSL = updateConnectionInfoReq.OSUseSSL
@@ -1603,6 +1685,13 @@ func UpdateConnectionInfo(c echo.Context) error {
 			}
 
 			// Key-only SSH, as for db.
+			hostChanged, err := checkSSHTargetChangeSecrets(origIP, origPort, origUser, oldConnectionInfo, updateConnectionInfoReq)
+			if err != nil {
+				return common.ReturnErrorMsg(c, err.Error())
+			}
+			if hostChanged {
+				explicitColumns = append(explicitColumns, "ssh_host_key")
+			}
 			if err := checkSSHKeyOnly(updateConnectionInfoReq.Password, oldConnectionInfo.PrivateKey); err != nil {
 				return common.ReturnErrorMsg(c, err.Error())
 			}
@@ -1616,7 +1705,7 @@ func UpdateConnectionInfo(c echo.Context) error {
 			}
 		}
 
-		explicitColumns = []string{"os_use_ssl", "os_scan_prefix"}
+		explicitColumns = append(explicitColumns, "os_use_ssl", "os_scan_prefix")
 	default:
 		if oldConnectionInfo.ResourceType == serverCommon.ResourceTypeK8s {
 			if updateConnectionInfoReq.Kubeconfig != "" {
@@ -1643,6 +1732,13 @@ func UpdateConnectionInfo(c echo.Context) error {
 		}
 		if updateConnectionInfoReq.PrivateKey != "" {
 			oldConnectionInfo.PrivateKey = updateConnectionInfoReq.PrivateKey
+		}
+		hostChanged, err := checkSSHTargetChangeSecrets(origIP, origPort, origUser, oldConnectionInfo, updateConnectionInfoReq)
+		if err != nil {
+			return common.ReturnErrorMsg(c, err.Error())
+		}
+		if hostChanged {
+			explicitColumns = append(explicitColumns, "ssh_host_key")
 		}
 	}
 

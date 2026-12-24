@@ -352,23 +352,28 @@ func TestUpdateCSPConnection_SSH(t *testing.T) {
 	if got.IPAddress != "198.51.100.31" || got.SSHPort != "2222" || got.User != "ubuntu" {
 		t.Errorf("row = %+v, want the new ip and port, the user kept", got)
 	}
-	if bao["vm"]["private_key"] != "test-key-1" || bao["vm"]["password"] != fakeSSHPassword {
-		t.Errorf("stored = %v, want the key kept and the password added", bao["vm"])
+	if bao["vm"]["private_key"] != "-" || bao["vm"]["password"] != fakeSSHPassword {
+		t.Errorf("stored = %v, want the old key cleared and the new password stored", bao["vm"])
 	}
 	if last := (*agentRuns)[len(*agentRuns)-1]; last.IPAddress != "198.51.100.31" || last.SSHPort != "2222" {
 		t.Errorf("last agent run = %+v, want the new ip and port", last)
 	}
 
 	rec = jsonConnRequest(t, http.MethodPut, cspGroup.ID, "vm", model.CreateConnectionInfoReq{User: "ec2-user"}, UpdateConnectionInfo)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("user only without credentials: %d %s, want 400", rec.Code, rec.Body.String())
+	}
+
+	rec = jsonConnRequest(t, http.MethodPut, cspGroup.ID, "vm", model.CreateConnectionInfoReq{User: "ec2-user", Password: fakeSSHPassword}, UpdateConnectionInfo)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("user only: %d %s, want 200", rec.Code, rec.Body.String())
+		t.Fatalf("user with password: %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	got = getConnection(t, "vm")
 	if got.IPAddress != "198.51.100.31" || got.SSHPort != "2222" || got.User != "ec2-user" {
 		t.Errorf("row = %+v, want the user changed and the rest kept", got)
 	}
-	if bao["vm"]["private_key"] != "test-key-1" || bao["vm"]["password"] != fakeSSHPassword {
-		t.Errorf("stored = %v, want both secrets kept", bao["vm"])
+	if bao["vm"]["private_key"] != "-" || bao["vm"]["password"] != fakeSSHPassword {
+		t.Errorf("stored = %v, want password kept and key cleared", bao["vm"])
 	}
 }
 
