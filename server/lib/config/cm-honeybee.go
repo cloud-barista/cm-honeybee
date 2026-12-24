@@ -32,6 +32,14 @@ type cmHoneybeeConfig struct {
 			// the unseal key + root token RSA-encrypted in its DB.
 			Address string `yaml:"address"`
 		} `yaml:"openbao"`
+		API struct {
+			Auth struct {
+				// Enabled enforces HTTP Basic Auth on API endpoints when "true".
+				Enabled  string `yaml:"enabled"`
+				Username string `yaml:"username"`
+				Password string `yaml:"password"`
+			} `yaml:"auth"`
+		} `yaml:"api"`
 	} `yaml:"cm-honeybee"`
 }
 
@@ -41,6 +49,8 @@ var cmHoneybeeConfigFile = "cm-honeybee.yaml"
 // defaultAgentRequestTimeout is the fallback for cm-honeybee.agent.request_timeout
 // (seconds) when neither the config file nor the environment sets it.
 const defaultAgentRequestTimeout = "600"
+
+const defaultAPIAuthEnabled = "true"
 
 func checkCMHoneybeeConfigFile() error {
 	if CMHoneybeeConfig.CMHoneybee.Listen.Port == "" {
@@ -69,6 +79,22 @@ func checkCMHoneybeeConfigFile() error {
 		return errors.New("config error: cm-honeybee.agent.request_timeout has invalid value")
 	}
 
+	if strings.TrimSpace(CMHoneybeeConfig.CMHoneybee.API.Auth.Enabled) == "" {
+		CMHoneybeeConfig.CMHoneybee.API.Auth.Enabled = defaultAPIAuthEnabled
+	}
+	authEnabled, err := strconv.ParseBool(strings.TrimSpace(CMHoneybeeConfig.CMHoneybee.API.Auth.Enabled))
+	if err != nil {
+		return errors.New("config error: cm-honeybee.api.auth.enabled has invalid value")
+	}
+	if authEnabled {
+		if strings.TrimSpace(CMHoneybeeConfig.CMHoneybee.API.Auth.Username) == "" {
+			return errors.New("config error: cm-honeybee.api.auth.username is empty while api.auth.enabled is true")
+		}
+		if strings.TrimSpace(CMHoneybeeConfig.CMHoneybee.API.Auth.Password) == "" {
+			return errors.New("config error: cm-honeybee.api.auth.password is empty while api.auth.enabled is true")
+		}
+	}
+
 	return nil
 }
 
@@ -78,6 +104,7 @@ func getCMHoneybeeDefaultConfig() cmHoneybeeConfig {
 	defaultConfig.CMHoneybee.Listen.Port = "8081"
 	defaultConfig.CMHoneybee.Agent.Port = "8082"
 	defaultConfig.CMHoneybee.Agent.RequestTimeout = defaultAgentRequestTimeout
+	defaultConfig.CMHoneybee.API.Auth.Enabled = defaultAPIAuthEnabled
 
 	return defaultConfig
 }
@@ -116,6 +143,9 @@ func expandConfigEnvRefs() {
 		{"cm-honeybee.agent.port", &CMHoneybeeConfig.CMHoneybee.Agent.Port, false},
 		{"cm-honeybee.agent.request_timeout", &CMHoneybeeConfig.CMHoneybee.Agent.RequestTimeout, true},
 		{"cm-honeybee.openbao.address", &CMHoneybeeConfig.CMHoneybee.OpenBao.Address, true},
+		{"cm-honeybee.api.auth.enabled", &CMHoneybeeConfig.CMHoneybee.API.Auth.Enabled, true},
+		{"cm-honeybee.api.auth.username", &CMHoneybeeConfig.CMHoneybee.API.Auth.Username, true},
+		{"cm-honeybee.api.auth.password", &CMHoneybeeConfig.CMHoneybee.API.Auth.Password, true},
 	}
 
 	for _, f := range fields {
@@ -145,6 +175,9 @@ func applyConfigEnvOverrides() {
 	set(&c.Agent.Port, "HONEYBEE_AGENT_PORT")
 	set(&c.Agent.RequestTimeout, "HONEYBEE_AGENT_REQUEST_TIMEOUT")
 	set(&c.OpenBao.Address, "HONEYBEE_VAULT_ADDR")
+	set(&c.API.Auth.Enabled, "HONEYBEE_API_AUTH_ENABLED")
+	set(&c.API.Auth.Username, "HONEYBEE_API_USERNAME")
+	set(&c.API.Auth.Password, "HONEYBEE_API_PASSWORD")
 }
 
 func readCMHoneybeeConfigFile() error {

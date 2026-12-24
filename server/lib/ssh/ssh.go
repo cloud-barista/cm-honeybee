@@ -2,15 +2,19 @@ package ssh
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/cloud-barista/cm-honeybee/server/dao"
+	"github.com/cloud-barista/cm-honeybee/server/db"
 	"github.com/cloud-barista/cm-honeybee/server/lib/config"
 
 	"github.com/jollaman999/utils/logger"
@@ -43,13 +47,34 @@ type Options struct {
 //go:embed sourceFiles/*
 var sourceFiles embed.FS
 
+// hostKeyCallback enforces TOFU host key pinning for connectionInfo.
+func (o *SSH) hostKeyCallback(connectionInfo *model.ConnectionInfo) ssh.HostKeyCallback {
+	return func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+		presented := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+		if connectionInfo.SSHHostKey == "" {
+			connectionInfo.SSHHostKey = presented
+			if connectionInfo.ID != "" && db.DB != nil {
+				if err := dao.ConnectionInfoUpdateWithSelect(connectionInfo, []string{"ssh_host_key"}); err != nil {
+					logger.Println(logger.WARN, true, "SSH: failed to persist host key for "+
+						connectionInfo.IPAddress+":"+connectionInfo.SSHPort+": "+err.Error())
+				}
+			}
+			return nil
+		}
+		if subtle.ConstantTimeCompare([]byte(connectionInfo.SSHHostKey), []byte(presented)) != 1 {
+			return fmt.Errorf("SSH host key mismatch for %s:%s", connectionInfo.IPAddress, connectionInfo.SSHPort)
+		}
+		return nil
+	}
+}
+
 func (o *SSH) NewClientConn(connectionInfo model.ConnectionInfo) error {
 	addr := fmt.Sprintf("%s:%s", connectionInfo.IPAddress, connectionInfo.SSHPort)
 
 	sshConfig := &ssh.ClientConfig{
 		User:            connectionInfo.User,
 		Auth:            o.getAuthMethods(connectionInfo),
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: o.hostKeyCallback(&connectionInfo),
 		Timeout:         5 * time.Second,
 	}
 

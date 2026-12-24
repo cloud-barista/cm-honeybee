@@ -29,6 +29,7 @@ type ConnectionInfo struct {
 	Password   string `gorm:"column:password" json:"password,omitempty"`
 	PrivateKey string `gorm:"column:private_key" json:"private_key,omitempty"`
 	PublicKey  string `gorm:"column:public_key" json:"public_key,omitempty"`
+	SSHHostKey string `gorm:"column:ssh_host_key" json:"-"`
 
 	// Kubeconfig — on-prem k8s credential (Type onprem + ResourceType k8s).
 	Kubeconfig string `gorm:"column:kubeconfig" json:"kubeconfig,omitempty"`

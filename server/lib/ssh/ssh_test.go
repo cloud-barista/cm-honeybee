@@ -2,16 +2,20 @@ package ssh
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cloud-barista/cm-honeybee/server/pkg/api/rest/model"
 	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
 )
 
 type delayedChunk struct {
@@ -219,5 +223,52 @@ func TestSFTPUploadSequentialWithoutOptions(t *testing.T) {
 	t.Logf("sequential upload took %v", d)
 	if floor := 32 * latency; d < floor {
 		t.Fatalf("upload took %v, want >= %v", d, floor)
+	}
+}
+
+func generateTestSSHPublicKey(t *testing.T) ssh.PublicKey {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshPub, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sshPub
+}
+
+func TestHostKeyCallbackTOFU(t *testing.T) {
+	key1 := generateTestSSHPublicKey(t)
+	key2 := generateTestSSHPublicKey(t)
+	wantPinned := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key1)))
+
+	ci := &model.ConnectionInfo{
+		IPAddress: "192.0.2.10",
+		SSHPort:   "22",
+	}
+	cb := (&SSH{}).hostKeyCallback(ci)
+
+	// First connect learns and pins the host key.
+	if err := cb("192.0.2.10:22", nil, key1); err != nil {
+		t.Fatalf("first connect failed: %v", err)
+	}
+	if ci.SSHHostKey != wantPinned {
+		t.Fatalf("pinned key = %q, want %q", ci.SSHHostKey, wantPinned)
+	}
+
+	// Matching key succeeds.
+	if err := cb("192.0.2.10:22", nil, key1); err != nil {
+		t.Fatalf("matching key failed: %v", err)
+	}
+
+	// Mismatched key is rejected.
+	err := cb("192.0.2.10:22", nil, key2)
+	if err == nil {
+		t.Fatal("expected mismatch error, got nil")
+	}
+	if !strings.Contains(err.Error(), "SSH host key mismatch") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
